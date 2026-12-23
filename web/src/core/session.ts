@@ -169,7 +169,14 @@ function refresh(o: Option, c: Ctx): { option: Option; gone: number } {
 export function tick(s: Session, ctx: Ctx): Session {
   if (s.done) return s;
   if (!s.option) return daysBetween(s.date, ctx.date) > 0 && ctx.now > 240 ? { ...s, done: true, needChoice: null } : s;
-  const c = clock(s, ctx), { option, gone } = refresh(s.option, c);
+  const c = clock(s, ctx);
+  let { option, gone } = refresh(s.option, c);
+  // The morning update moved or removed his usual trains while he is still at home and has picked nothing himself:
+  // take the best plan of the new timetable, not the old train numbers.
+  if ((gone >= 0 || option !== s.option) && s.dir === 'office' && s.chosenAt == null && !s.missed.length && see(s, c).p === 'before') {
+    const fresh = usualPlan(c);
+    if (fresh && fresh.legs[0]!.dep >= c.now + c.settings.homeWalkMin) { option = fresh.id === option.id ? option : fresh; gone = -1; }
+  }
   const cur = option === s.option ? s : { ...s, option };
   const { e, p } = see(cur, c);
   const patch: Partial<Session> = {};

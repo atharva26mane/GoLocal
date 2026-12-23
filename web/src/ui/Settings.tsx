@@ -137,7 +137,7 @@ export function WidgetSheet() {
 }
 
 export function Changes({ onBack }: { onBack: () => void }) {
-  const list = useApp((s) => s.sync.changes ?? []);
+  const list = useApp((s) => s.sync).changes ?? []; // not `?? []` inside: a new list every time never comes to rest
   return (
     <>
       <Title title="Changes to my trains" onBack={onBack} />

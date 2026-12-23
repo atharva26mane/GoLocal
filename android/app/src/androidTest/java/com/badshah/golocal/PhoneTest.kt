@@ -224,11 +224,12 @@ class PhoneTest {
         shade("6-late-alert")
 
         // Tapping it opens the app.
-        val intent = notes.activeNotifications.single { it.id == Notifier.ID_LATE }.notification.contentIntent
+        // A real tap: Android refuses to open a screen when the app itself sends this from the background.
         device.openNotification()
-        SystemClock.sleep(1500)
         val row = device.findObject(UiSelector().text(lost.title))
-        if (row.exists()) row.click() else intent.send()
+        assertTrue("the alert is in the list", row.waitForExists(15_000))
+        SystemClock.sleep(1000)
+        row.click()
         waitFor("the app opens") { Events.visible }
         SystemClock.sleep(3000)
         shot("7-after-tap")

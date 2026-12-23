@@ -15,7 +15,7 @@ test('evening with a seat, back to Thane', async ({ page }) => {
   await expect(page.locator('.title .sub')).toHaveText('You reach Digha Gaon at 6:10');
   await expect(page.locator('.opt h2')).toHaveText(['Seat chance', 'Faster by 25 min']);
   await expect(page.locator('.opt .big b')).toHaveText(['7:26', '7:01']);
-  await expect(page.locator('.card .line')).toHaveText([/6:22From Digha GaonEnds at Nerul/, /6:34From Digha GaonEnds at Nerul/]);
+  await expect(page.locator('.card .line')).toHaveText([/6:22From Digha GaonEnds at Nerul/, /6:29From Digha GaonEnds at Vashi/, /6:34From Digha GaonEnds at Nerul/]);
   await btn(page, 'Take the 6:19').click();
   await until(page, '18:11');
   await expect(hero(page)).toContainText('8 min left. On time');

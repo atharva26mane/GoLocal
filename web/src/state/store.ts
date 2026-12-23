@@ -181,8 +181,9 @@ export function clockTick() {
 
 let runs = 0;
 export function startTest(t: Test) {
-  const test = { ...t, run: ++runs };
-  commit({ test, ...clockOf(test), session: null, today: null, live: {}, tab: 'today', page: null, sheet: null, snack: null });
+  const test = { ...t, run: ++runs }, c = clockOf(test);
+  // His real trips are shown, but nothing of the pretended day: a trip saved today, or in the last test, would end this one before it begins.
+  commit({ test, ...c, session: null, today: null, trips: readTrips().filter((x) => x.date !== c.date), learn: readLearn(), live: {}, tab: 'today', page: null, sheet: null, snack: null });
 }
 export function changeTest(p: Partial<Test>) {
   if (!state.test) return;

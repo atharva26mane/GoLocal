@@ -344,3 +344,30 @@ describe('what Android watches', () => {
   it('no timetable: no legs', () => { expect(watchPlanFor(null, { ...HAND, trips: [] }, THU, settings).legs).toEqual([]); });
   it('usual plan of the day is what the session starts with', () => { expect(usual().option).toEqual(usualPlan({ tt: HAND, date: THU, settings })); });
 });
+
+describe('the morning update changes his usual trains while he is at home', () => {
+  const s = usual();
+  it('7:43 is now 7:40: same trains, new time', () => {
+    const n = tick(s, c('6:55', undefined, { tt: edit(HAND, (t) => (t.id === '99018' ? shift(t, -3) : t)) }));
+    expect(n.option!.legs[1]).toMatchObject({ tripId: '99018', dep: at('7:40') });
+    expect(n.needChoice).toBeNull();
+  });
+  it('7:43 is now 8:10: the best plan of the new timetable, on time', () => {
+    const tt = edit(HAND, (t) => (t.id === '99018' ? shift(t, 27) : t));
+    const n = tick(s, c('6:55', undefined, { tt }));
+    expect(n.option!.id).toBe(usualPlan({ tt, date: THU, settings })!.id);
+    expect(n.option!.lateMin).toBe(0);
+    expect(tick(n, c('6:56', undefined, { tt }))).toBe(n);
+  });
+  it('7:43 is gone: a new plan, not a question', () => {
+    const tt = edit(HAND, (t) => (t.id === '99018' ? null : t));
+    const n = tick(s, c('6:55', undefined, { tt }));
+    expect(n.option!.legs.some((l) => l.tripId === '99018')).toBe(false);
+    expect(n.needChoice).toBeNull();
+  });
+  it('a train he picked himself stays', () => {
+    const mine = chooseOption(s, sideTrain({ tt: HAND, date: THU, plan: s.option, settings })!, at('6:50'));
+    const n = tick(mine, c('6:55', undefined, { tt: edit(HAND, (t) => (t.id === '99016' ? shift(t, 2) : t)) }));
+    expect(n.option!.legs[0]).toMatchObject({ tripId: '99016', dep: at('7:25') });
+  });
+});

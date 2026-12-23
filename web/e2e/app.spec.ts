@@ -187,10 +187,10 @@ test('check live trains', async ({ page }) => {
   await open(page, '8:05', { live: { 99018: { delay: 6, at: 'KHARGHAR - BELPADA' }, 99020: 'old' } });
   await btn(page, 'Settings').click();
   await btn(page, /^Check live trains/).click();
-  await btn(page, /^Check the 7:43/).click();
-  await expect(btn(page, /^Check the 7:43/)).toContainText('At Kharghar, 6 min late. Updated 1 min ago');
-  await btn(page, /^Check the 8:04/).click();
-  await expect(btn(page, /^Check the 8:04/)).toContainText('The last report is too old');
+  await btn(page, /^Check the 7:43 Panvel to Thane/).click();
+  await expect(btn(page, /^Check the 7:43 Panvel to Thane/)).toContainText('At Kharghar, 6 min late. Updated 1 min ago');
+  await btn(page, /^Check the 8:04 Panvel to Thane/).click();
+  await expect(btn(page, /^Check the 8:04 Panvel to Thane/)).toContainText('The last report is too old');
   await btn(page, 'Check 5 random trains').click();
   await expect(page.locator('.card').first().locator('h2')).toHaveText(/\d of 5 have a live report/);
   await expect(page.locator('.card').first().locator('.line')).toHaveCount(5);
