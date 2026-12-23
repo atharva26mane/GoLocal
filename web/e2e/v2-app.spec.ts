@@ -44,14 +44,14 @@ test('new settings are saved and told to Android', async ({ page }) => {
   await back(page);
   await btn(page, /^Messages/).click();
   await btn(page, /^Friend/).click();
-  await page.getByLabel('Name').fill('Vedant');
+  await page.getByLabel('Name').fill('Rahul');
   await page.getByLabel('WhatsApp number').fill('12345');
   await expect(btn(page, 'Save')).toBeDisabled();
   await page.getByLabel('WhatsApp number').fill('9820000001');
   await btn(page, 'Save').click();
-  await expect(btn(page, /^Vedant/)).toContainText('9820000001');
+  await expect(btn(page, /^Rahul/)).toContainText('9820000001');
   expect(await stored(page, 'settings')).toMatchObject({ wakeBeforeMin: 23, morningUntil: 580, lastCallMin: 0, lockStep: false });
-  expect(await stored(page, 'contacts')).toEqual([{ id: 'friend', name: 'Vedant', phone: '9820000001' }]);
+  expect(await stored(page, 'contacts')).toEqual([{ id: 'friend', name: 'Rahul', phone: '9820000001' }]);
   const w = await stored<WatchWeek>(page, 'watch');
   expect(w).toMatchObject({ lastCallMin: 0, lockStep: false });
   expect(w.routine.windowFrom).toBe(420);

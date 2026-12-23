@@ -420,7 +420,7 @@ class PhoneTest {
         val home = Fix(19.0080, 73.0955, 30.0)
         val asked = ArrayList<Ask>()
         val said = AlertRunner(app, clock(first + 5), { asked.add(it); Answers(emptyMap(), null, home) }, { }).wake().single()
-        assertEquals("a look at the place, and no internet", listOf(0, 0), asked.map { it.requests })
+        assertEquals("one look at the place, and no internet", listOf(0), asked.map { it.requests })
         assertEquals("Did you miss the ${fmt(first)}?", said.title)
         assertEquals("You still seem to be near Khandeshwar.", said.text)
         waitFor("the question") { titles().any { it.startsWith(said.title) } }

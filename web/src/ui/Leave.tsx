@@ -32,7 +32,7 @@ export function Leave() {
           })}
         </Card>
       )}
-      <p className="note">{rows.length > 0 ? 'Tap a time and I remind you 10 min before. ' : ''}Nothing else runs until you tap “I’m leaving”.</p>
+      <p className="note">{rows.length > 0 ? 'Tap a time and I’ll remind you 10 min before. ' : ''}Nothing else runs until you tap “I’m leaving”.</p>
     </>
   );
 }

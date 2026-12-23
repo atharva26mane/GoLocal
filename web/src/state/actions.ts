@@ -168,7 +168,7 @@ export function toggleReminder(row: LeaveBy) {
   buzz();
   if (s.remind?.leaveBy === row.leaveBy) { commit({ remind: null, snack: snack('Reminder taken away') }); return; }
   if (at <= s.now) { say(`Too late for a reminder. Leave office by ${fmt(row.leaveBy)}.`); return; }
-  commit({ remind: { date: s.date, at, leaveBy: row.leaveBy, seatDep: row.seatDep, home: row.home }, snack: snack(s.perms.notifications ? `I remind you at ${fmt(at)}` : 'Alerts are not allowed yet. See Settings.') });
+  commit({ remind: { date: s.date, at, leaveBy: row.leaveBy, seatDep: row.seatDep, home: row.home }, snack: snack(s.perms.notifications ? `I’ll remind you at ${fmt(at)}` : 'Alerts are not allowed yet. See Settings.') });
 }
 /** Tapped "I'm leaving" too early. */
 export function cancelTrip() {

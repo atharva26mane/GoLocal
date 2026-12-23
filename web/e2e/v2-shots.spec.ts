@@ -20,7 +20,7 @@ const BLOCK = { title: 'Harbour line mega block on 23.12.2026', content: 'Mega b
 const UPDATE = { available: true, versionCode: 9, versionName: '2.0.9', notes: ['The 7:43 shows its platform earlier', 'Calmer text when a train is late'], size: 3400000, error: null };
 const W = (hm: string, why: string, net: number, ms: number) => ({ at: Date.parse(`2026-12-23T0${hm}:00+05:30`), why, net, ms });
 const WAKES = [W('7:46', 'step', 0, 300), W('7:43', 'step', 0, 400), W('7:40', 'check', 1, 1900), W('7:35', 'check', 1, 2100), W('7:28', 'step', 0, 300), W('7:23', 'step', 0, 300), W('7:20', 'check', 2, 2600), W('7:10', 'leave', 0, 500), W('7:05', 'check', 3, 4100)];
-const contacts = [{ id: 'office', name: 'Office', phone: '98200 00000' }, { id: 'friend', name: 'Vedant', phone: '+91 98200 00001' }];
+const contacts = [{ id: 'office', name: 'Office', phone: '98200 00000' }, { id: 'friend', name: 'Rahul', phone: '+91 98200 00001' }];
 const BACKUP = (o: object) => JSON.stringify({ app: 'GoLocal', v: 1, savedAt: '2026-12-20T14:00:00.000Z', settings: {}, trips: TRIPS, learn: {}, days: MARKS.days, contacts, asked: {}, ...o });
 
 const TEN = Array.from({ length: 10 }, (_, i) => ({ ...TRIPS[1]!, id: `t${i}`, date: `2026-12-${String(22 - i).padStart(2, '0')}`, seat: i === 4 ? 'standing' : 'seat', delayMin: 3 }));
