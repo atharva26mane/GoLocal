@@ -21,7 +21,7 @@ export function platformsOf(l: Pick<Leg, 'from' | 'to' | 'pfDep'>): string[] {
     case 'KLMG': return [down(l) ? '1' : '2'];
     case 'DIGH': return [down(l) ? '2' : '3'];
     case 'PNVL': return ['1', '2', '3'];
-    case 'NEU': return ['1', '2'];
+    case 'NEU': return down(l) ? ['3'] : ['1', '2'];
     case 'TNA': return ['9', '10', '10A'];
     default: return [];
   }

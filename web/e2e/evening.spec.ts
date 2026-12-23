@@ -15,7 +15,8 @@ test('evening with a seat, back to Thane', async ({ page }) => {
   await expect(page.locator('.title .sub')).toHaveText('You reach Digha Gaon at 6:10');
   await expect(page.locator('.opt h2')).toHaveText(['Seat chance', 'Faster by 25 min']);
   await expect(page.locator('.opt .big b')).toHaveText(['7:26', '7:01']);
-  await expect(page.locator('.card .line')).toHaveText([/6:22From Digha GaonEnds at Nerul/, /6:29From Digha GaonEnds at Vashi/, /6:34From Digha GaonEnds at Nerul/]);
+  await expect(page.locator('.card .line')).toHaveText([
+    /^6:22Nerul trainGet down at Nerul 6:47Then the 6:56 to PanvelNext ones 7:11, 7:21Home 7:18/, /^6:29Vashi trainGet down at Vashi 6:53Then the 7:01 to Panvel/, /^6:34Nerul train/, /^6:47Vashi trainGet down at Sanpada 7:07/]);
   await btn(page, 'Take the 6:19').click();
   await until(page, '18:11');
   await expect(hero(page)).toContainText('8 min left. On time');
@@ -152,4 +153,24 @@ test('a new day starts clean', async ({ page }) => {
   await until(page, '5:01', '2026-12-24');
   await screen(page, 'plan');
   await expect(hero(page)).toContainText('Leave home at 7:10, in 2 h 9 min');
+});
+
+test('home with a train that ends at Vashi, and a change', async ({ page }) => {
+  await open(page, '16:10');
+  await leave(page);
+  const row = page.locator('.card .line').first(), text = await row.innerText();
+  const [, dep, to] = /^(\d+:\d+)\s+(\w+) train/.exec(text)!, [, mid, arr, second] = /Get down at (.+) (\d+:\d+)\s+Then the (\d+:\d+) to Panvel/.exec(text)!;
+  await row.click();
+  await expect(hero(page)).toContainText(`Catch the train towards ${to}`);
+  await expect(hero(page)).toContainText(dep!);
+  await expect(page.locator('.step', { hasText: `Reach ${mid}` })).toContainText('to change');
+  const pm = (t: string) => { const [h, m] = t.split(':').map(Number) as [number, number]; return `${h + 12}:${String(m).padStart(2, '0')}`; };
+  await until(page, pm(arr!));
+  await expect(hero(page)).toContainText(`${mid} station`);
+  await expect(hero(page)).toContainText(second!);
+  await expect(hero(page)).toContainText('May have to stand');
+  await expect(hero(page).getByRole('button')).toHaveText(['Missed it']); // no platform map of that station
+  await btn(page, 'Missed it').click();
+  await expect(hero(page)).toContainText(`${mid} station`);
+  await expect(hero(page)).not.toContainText(second!);
 });

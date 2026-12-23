@@ -143,7 +143,7 @@ class LockedReceiver : BroadcastReceiver() {
 }
 
 private const val AWAKE_MS = 20_000L
-private const val DAY_AWAKE_MS = 35_000L
+private const val DAY_AWAKE_MS = 45_000L
 
 /** Does the work on another thread and keeps the phone awake for it, [awakeMs] at most. */
 internal fun BroadcastReceiver.finishLater(context: Context, awakeMs: Long = AWAKE_MS, work: (Context) -> Unit) {

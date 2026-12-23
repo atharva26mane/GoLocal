@@ -172,8 +172,8 @@ internal class AlertRunner(
         if (!sync.isDue()) return
         // At once, because Android lets an alarm use the internet for a moment even in deep sleep. A job would wait.
         val outcome = sync.run(force = false, timeoutMs = Outside.DAY_LIMIT_MS)
-        if (!outcome.ok) SyncJob.enqueue(context)
-        WakeLog.add(context, Wake.DAY, 1, began)
+        if (outcome.ok) Updates.check(context) else SyncJob.enqueue(context)
+        WakeLog.add(context, Wake.DAY, if (outcome.ok) 2 else 1, began)
     }
 
     private fun state(): AlertState = AlertState.parse(store.get(Phone.ALERT_STATE), now().toLocalDate())

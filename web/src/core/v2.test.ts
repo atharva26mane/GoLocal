@@ -72,7 +72,7 @@ describe('trains on a public holiday', () => {
       for (let m = 330; m < 1380; m += 9) {
         const e = eveningOptions({ tt, date, leftAt: m, settings }), list = [...morningOptions({ tt, date, from: 'KLMG', at: m, settings }), ...e.more, e.seat, e.direct];
         for (const o of list) for (const l of o?.legs ?? []) out.add(l.tripId);
-        for (const x of e.endsEarly) out.add(x.tripId);
+        for (const x of e.via) for (const l of x.option.legs) out.add(l.tripId);
         for (const x of trainsRunningNow(tt, date, m)) out.add(x.tripId);
       }
       for (const x of seatTrainsHome({ tt, date, from: 0, settings })) out.add(x.tripId);

@@ -55,15 +55,20 @@ export const placeName = (o: Option) => (o.dir === 'office' ? 'Office' : 'Home')
 export const reachOf = (o: Option) => o.expected ?? o.reachPlace;
 export const lateBy = (o: Option, s: Settings) => (o.dir === 'office' ? Math.max(0, reachOf(o) - s.officeBy) : 0);
 
+/** Where the first train of a plan goes: the name on the indicator when it ends before his station. */
+export const firstTowards = (o: Option) => (o.kind === 'via' || o.legs.length < 2 ? towards(o.legs[0]!, o.dir) : stationName(o.legs[0]!.to));
+
 /** One line for "If you miss it" and "Next choice". `full` names the second train. */
 export function wayText(o: Option, full: boolean, plan?: Option | null): string {
   const a = o.legs[0]!, b = o.legs[1];
   if (!b) {
+    if (o.dir === 'home' && a.from !== 'DIGH' && !a.startsHere) return `Next train to ${towards(a, o.dir)}, may have to stand`;
     if (o.kind === 'direct') return a.from === 'NEU' ? 'Next train to Thane, may have to stand' : 'Direct, no change';
     return `Next train to ${towards(a, o.dir)}, starts here`;
   }
   const mid = stationName(b.from);
   if (plan && mainLeg(plan).tripId === b.tripId) return `${mid}, same seat train`;
+  if (o.kind === 'via') return `${mid}, then ${fmt(b.dep)} to ${towards(b, o.dir)}`;
   return full || o.kind === 'seat' ? `${mid}, then ${fmt(b.dep)} which starts at ${mid}` : `${mid}, 1 change`;
 }
 
@@ -77,12 +82,13 @@ export function cardText(o: Option, ev: Evaluation): CardText {
   let title: string, tag: string;
   if (b) {
     const mid = stationName(b.from), gap = ev.legs[1]!.dep - ev.legs[0]!.arr;
-    title = o.kind === 'nerul' ? 'Via Nerul' : 'Seat chance';
-    tag = o.kind === 'nerul' ? '1 change, second train starts at Nerul' : `Go back to ${mid}, train starts there`;
+    const via = o.kind === 'via';
+    title = via ? `Change at ${mid}` : o.kind === 'nerul' ? 'Via Nerul' : 'Seat chance';
+    tag = via ? `1 change, ${b.startsHere ? `second train starts at ${mid}` : 'may have to stand'}` : o.kind === 'nerul' ? '1 change, second train starts at Nerul' : `Go back to ${mid}, train starts there`;
     legs.push(
-      { t: fmt(ev.legs[0]!.dep), text: (home ? `${stationName(a.from)} to ${mid}` : stationName(a.from)) + pf(a) + late(0) },
+      { t: fmt(ev.legs[0]!.dep), text: (via ? `${towards(a, o.dir)} train` : home ? `${stationName(a.from)} to ${mid}` : stationName(a.from)) + pf(a) + late(0) },
       { t: fmt(ev.legs[0]!.arr), text: `Reach ${mid}, ${gap} min to change` },
-      { t: fmt(ev.legs[1]!.dep), text: `${towards(b, o.dir)} train, starts here${late(1)}` },
+      { t: fmt(ev.legs[1]!.dep), text: `${towards(b, o.dir)} train, ${b.startsHere ? 'starts here' : `platform${NB}${orList(platformsOf(b))}`}${late(1)}` },
     );
   } else {
     const from = a.origin && a.origin !== a.from ? stationName(a.origin) : null;

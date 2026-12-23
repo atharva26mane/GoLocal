@@ -462,4 +462,21 @@ class EngineTest {
         assertEquals("the file of version 1", AlertState(wed, leaveDone = true), AlertState.parse("{\"date\":\"2026-12-23\",\"leaveDone\":true,\"told\":{},\"toldMissed\":[],\"seen\":{},\"quietUntil\":0}", wed))
         assertEquals(fresh, AlertState.parse("{", wed))
     }
+
+    @Test
+    fun aNewVersionWaitsUntilNoTripIsNear() {
+        val e = Kit.engine()
+        fun quiet(h: Int, m: Int) = e.isQuiet(Kit.at(h, m))
+        assertTrue(quiet(2, 0))
+        assertTrue(quiet(6, 19))
+        assertFalse(quiet(6, 20)) // the window opens at 7:05
+        assertFalse(quiet(7, 10))
+        assertFalse(quiet(9, 30))
+        assertTrue(quiet(9, 31))
+        assertTrue(quiet(23, 50))
+        val home = Kit.engine(Kit.week.copy(days = listOf(Kit.evening(Kit.wed))))
+        assertTrue(home.isQuiet(Kit.at(17, 0)))
+        assertFalse(home.isQuiet(Kit.at(18, 30)))
+        assertTrue(Kit.engine(today = TodayOverride(Kit.wed, false)).isQuiet(Kit.at(7, 10)))
+    }
 }

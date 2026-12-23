@@ -123,7 +123,8 @@ class SyncJob : JobService() {
                 if (Phone.isUnlocked(app) && Phone.engine(app).isOn(LocalDate.now())) {
                     val began = SystemClock.elapsedRealtime()
                     val outcome = TimetableSync(app).run(force = false)
-                    WakeLog.add(app, Wake.DAY, 1, began)
+                    if (outcome.ok) Updates.check(app)
+                    WakeLog.add(app, Wake.DAY, if (outcome.ok) 2 else 1, began)
                     Events.send("timetable", outcome.toJson())
                     again = !outcome.ok
                 }

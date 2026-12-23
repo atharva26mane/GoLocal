@@ -35,6 +35,8 @@ export interface Settings {
   location: 'off'|'open'|'always';
   /** 'YYYY-MM-DD' or '' */
   passUntil: string;
+  /** new versions of the app go in by themselves while the phone charges */
+  autoUpdate: boolean;
 }
 export type DayKind = 'leave'|'holiday'|'work';
 export interface DayMark { kind: DayKind; officeBy?: number }
@@ -67,7 +69,8 @@ export interface Leg {
   tip?: string;                             // e.g. ladies coaches
   mayNotRun?: boolean;
 }
-export type OptionKind = 'seat'|'direct'|'nerul';
+/** via: way home with a train that ends before Khandeshwar and a second one from a station on the way */
+export type OptionKind = 'seat'|'direct'|'nerul'|'via';
 export interface Option {
   id: string; dir: Dir; kind: OptionKind; legs: Leg[];
   changes: number; changeMins: number[];     // minutes between legs

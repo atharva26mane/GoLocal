@@ -130,7 +130,7 @@ test('new version: looked for once a day, download with progress, error, install
   await event(page, 'update', { progress: 0 });
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Update' })).toBeDisabled();
   await event(page, 'update', { progress: 100 });
-  await expect(page.getByRole('dialog')).toContainText('Say yes when Android asks');
+  await expect(page.getByRole('dialog')).toContainText('If Android asks, say yes');
   await page.reload();
   await expect(page.locator('[data-card=update]')).toContainText('GoLocal 2.0.9 is ready'); // remembered
   await page.clock.runFor(100);

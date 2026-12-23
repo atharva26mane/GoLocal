@@ -26,7 +26,7 @@ function checkOption(o: Option, tt: Timetable, date: string, from: string, to: s
       const p = o.legs[i - 1]!;
       if (p.to !== l.from || l.dep - p.arr < 5 || o.changeMins[i - 1] !== l.dep - p.arr) fail('change under 5 min', o);
       if (p.tripId === l.tripId) fail('same train twice', o);
-      if (!l.startsHere) fail('second train must start there', o);
+      if (!l.startsHere && o.kind !== 'via') fail('second train must start there', o);
     }
   });
   if (o.kind === 'seat' && !last.startsHere) fail('seat train must start there', o);
@@ -56,9 +56,14 @@ describe.each(TABLES)('%s', (_n, tt) => {
     for (const date of [THU, SUN]) for (let m = at('15:00'); m <= at('21:00'); m++) {
       const r = eveningOptions({ tt, date, leftAt: m, settings });
       for (const o of [r.seat, r.direct, ...r.more]) if (o) { checkOption(o, tt, date, 'DIGH', 'KLMG', m + 13); if (o.reachPlace !== o.reachStation + 5 || o.lateMin) fail('home time', o); n++; }
-      for (const e of r.endsEarly) {
-        const t = tt.trips.find((x) => x.id === e.tripId)!;
-        if (e.dep < m + 13 || t.stops[t.stops.length - 1]![0] !== e.terminus || t.stops.some((s) => s[0] === 'KLMG') || !runsOn(t, date) || isHidden(t, date)) fail('ends early', e);
+      if (r.via.length > 4) fail('too many', r.via);
+      for (const { option: o, later } of r.via) {
+        checkOption(o, tt, date, 'DIGH', 'KLMG', m + 13);
+        const [a, b] = o.legs, stops = (id: string) => tt.trips.find((x) => x.id === id)!.stops.map((s) => s[0]);
+        if (o.kind !== 'via' || o.legs.length !== 2 || o.reachPlace !== o.reachStation + 5) fail('via', o);
+        if (stops(a!.tripId).includes('KLMG') || stops(b!.tripId).includes('DIGH')) fail('the direct train needs no change', o);
+        if (later.length > 2 || later.some((x, i) => x < (later[i - 1] ?? b!.dep))) fail('later trains', { o, later });
+        n++;
       }
       const x = eveningOptions({ tt, date, leftAt: m, settings, from: 'TNA', at: m });
       for (const o of [x.seat, ...x.more]) if (o) checkOption(o, tt, date, 'TNA', 'KLMG', m);

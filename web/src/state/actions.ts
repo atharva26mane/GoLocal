@@ -83,9 +83,10 @@ export function missedTrain(tripId: string) {
   const next: Session = { ...s.session, option: null, needChoice: 'missed', from: leg.from, seat: null, sameTrain: null, missed: gone, missedLegs: [...(s.session.missedLegs ?? []), { tripId, dep: leg.dep, from: leg.from }] };
   delete next.keep;
   const at = Math.max(c.now, leg.dep + 1);
+  const homeFrom = (from: string) => { const r = eveningOptions({ ...c, leftAt: next.startedAt, from, at, exclude: gone }); return r.seat ?? r.direct; };
   const auto = next.dir === 'office'
     ? bestMorning(morningOptions({ ...c, from: leg.from === 'PNVL' || leg.from === 'NEU' ? leg.from : 'KLMG', at, exclude: gone }), c.settings)
-    : leg.from === 'TNA' ? eveningOptions({ ...c, leftAt: next.startedAt, from: 'TNA', at, exclude: gone }).seat : null;
+    : leg.from === 'DIGH' ? null : homeFrom(leg.from);
   answerPlace('missed');
   change(auto ? chooseOption(next, auto, c.now) : next, `${fmt(leg.dep)} missed`);
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  choicesFor, chooseOption, eveningOptions, ifMissed, mapsUrl, missedCurrent, recordFrom, setSameTrain, setSeat, sideTrain, startHome, startOffice, tick, trainsRunningNow, usualPlan, watchPlanFor,
+  choicesFor, chooseOption, eveningOptions, ifMissed, seedTimetable, stationName, mapsUrl, missedCurrent, recordFrom, setSameTrain, setSeat, sideTrain, startHome, startOffice, tick, trainsRunningNow, usualPlan, watchPlanFor,
 } from './index.ts';
-import type { Ctx, LiveMap, Session } from './index.ts';
-import { at, ctx, edit, evalOf, FRI, FULL, HAND, lines, liveMap, MON, phaseOf, PLAN, PLAN_732, report, SAT, settings, shift, show, SUN, THU } from './testkit.ts';
+import type { Ctx, Leg, LiveMap, Session } from './index.ts';
+import { at, ctx, edit, evalOf, FRI, FULL, HAND, lines, liveMap, MON, phaseOf, PLAN, PLAN_732, report, SAT, settings, shift, show, stepsOf, SUN, THU } from './testkit.ts';
 
 const c = (hm: string, live?: LiveMap, more: Partial<Ctx> = {}) => ctx(at(hm), { live, ...more });
 const late = (hm: string, ...l: [string, number][]) => c(hm, liveMap(...l.map(([id, d]) => report(id, d, at(hm)))));
@@ -369,5 +369,35 @@ describe('the morning update changes his usual trains while he is at home', () =
     const mine = chooseOption(s, sideTrain({ tt: HAND, date: THU, plan: s.option, settings })!, at('6:50'));
     const n = tick(mine, c('6:55', undefined, { tt: edit(HAND, (t) => (t.id === '99016' ? shift(t, 2) : t)) }));
     expect(n.option!.legs[0]).toMatchObject({ tripId: '99016', dep: at('7:25') });
+  });
+});
+
+describe('a way home with a change on the way', () => {
+  const c = (hm: string, live?: LiveMap) => ({ tt: seedTimetable, date: THU, now: at(hm), settings, live });
+  // By rule and not by train number: the timetable inside the app is a new one every day.
+  const { option: o, later } = eveningOptions({ ...c('16:10'), leftAt: at('16:10') }).via[0]!, [a, b] = o.legs as [Leg, Leg];
+  const s = chooseOption(startHome(c('16:10')), o, at('16:11'));
+  it('is a plan like every other one', () => {
+    expect(tick(s, { ...c('16:12') }).needChoice).toBeNull();
+    const l = stepsOf(s, c('16:12')).map((x) => x.title);
+    expect(l).toEqual(['Left office', `Train to ${stationName(a.terminus!)}`, `Reach ${stationName(a.to)}`, 'Train to Panvel', 'Get down at Khandeshwar', 'Home']);
+  });
+  it('missed the second train: the next one from there, without a question', () => {
+    const now = { ...c('16:10'), now: b.dep + 1 }, n = missedCurrent(s, { ...now, now: b.dep });
+    expect(n.needChoice).toBeNull();
+    expect(n.option!.legs).toHaveLength(1);
+    expect(n.option!.legs[0]).toMatchObject({ from: b.from, to: 'KLMG', dep: later[0] });
+  });
+  it('missed the first train: he chooses at Digha Gaon', () => {
+    const n = missedCurrent(s, { ...c('16:10'), now: a.dep });
+    expect(n).toMatchObject({ needChoice: 'missed', from: 'DIGH' });
+    const list = choicesFor(n, { ...c('16:10'), now: a.dep + 1 });
+    expect(list.every((x) => x.legs[0]!.from === 'DIGH' && x.legs[0]!.dep > a.dep)).toBe(true);
+    expect(new Set(list.map((x) => x.kind))).toEqual(new Set(['seat', 'direct', 'via']));
+  });
+  it('the first train is late: asks, and lists the trains from the station of the change', () => {
+    const live = liveMap(report(a.tripId, 25, a.dep + 2)), cc = { ...c('16:10', live), now: a.dep + 2 }, n = tick(s, cc);
+    expect(n.needChoice === 'late' || n.option!.id === o.id).toBe(true);
+    if (n.needChoice === 'late') for (const x of choicesFor(n, cc)) if (x.legs[0]!.from !== 'DIGH') expect(x.legs[0]!.dep + 0).toBeGreaterThanOrEqual(a.arr + 25);
   });
 });

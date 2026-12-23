@@ -1,10 +1,10 @@
 /** Ways to office (rules 1 to 7). */
 import type { Days, Dir, LiveMap, Option, OptionKind, Settings, StationCode, Timetable } from './types.ts';
-import type { MorningArgs } from './params.ts';
+import type { MorningArgs, Via } from './params.ts';
 import { daySettings } from './holidays.ts';
 import { delaysNow } from './delays.ts';
 import type { DelayOf } from './delays.ts';
-import { legOf, serves, serving, stopAt } from './runs.ts';
+import { legOf, runsOf, serves, serving, stopAt } from './runs.ts';
 import type { Run } from './runs.ts';
 
 /** His morning begins this long before office time: 7:10 for 9:00. Only used to find the usual plan of the day. */
@@ -14,6 +14,8 @@ const PER_KIND = 3;
 const SLIGHTLY_LATE = 5;
 /** nobody waits longer than this for the second train */
 const MAX_WAIT = 90;
+/** trains with a change on the way are listed for this long, or only the next one */
+const VIA_WITHIN = 45;
 
 interface Part { run: Run; from: StationCode; to: StationCode }
 
@@ -63,7 +65,38 @@ export function finder(a: { tt: Timetable; date: string; settings: Settings; liv
   const single = (dir: Dir, kind: OptionKind, from: StationCode, to: StationCode, at: number, max: number, ok?: (r: Run) => boolean): Option[] =>
     firsts(from, to, at, ok).slice(0, max).map((run) => option(dir, kind, [{ run, from, to }]));
 
-  return { viaStart, single, effDep };
+  /**
+   * Home with a train that ends before `to`: he changes where he gets home first, and when that makes no difference as far
+   * down the line as possible. Trains that `skipSecond` names are not worth a change.
+   */
+  const viaEnd = (from: StationCode, to: StationCode, at: number, max: number, skipSecond: (r: Run) => boolean): Via[] => {
+    const out: Via[] = [];
+    const ends = runsOf(a.tt, a.date).filter((r) => !r.hidden && !skip.has(r.trip.id) && r.endsAt && r.trip.direction === 'down' && stopAt(r, from) && !stopAt(r, to) && effDep(r, from) >= at)
+      .sort((x, y) => effDep(x, from) - effDep(y, from));
+    for (const r of ends) {
+      if (out.length && effDep(r, from) > at + VIA_WITHIN) break;
+      const late = delay(r, from).delay, gap = Math.max(5, a.settings.changeMin);
+      let best: { o: Option; home: number; later: number[] } | undefined;
+      for (const s of r.stops.slice(r.stops.findIndex((x) => x.code === from) + 1)) {
+        const next = firsts(s.code, to, s.arr + late + gap, (x) => {
+          const dep = stopAt(x, s.code)!.dep;
+          return x !== r && dep >= s.arr + gap && dep <= s.arr + MAX_WAIT && !skipSecond(x);
+        });
+        const second = next[0];
+        if (!second) continue;
+        const home = stopAt(second, to)!.arr + delay(second, s.code).delay;
+        if (!best || home <= best.home) best = {
+          home, o: option('home', 'via', [{ run: r, from, to: s.code }, { run: second, from: s.code, to }]),
+          later: next.slice(1, 3).map((x) => stopAt(x, s.code)!.dep),
+        };
+      }
+      if (best) out.push({ option: best.o, later: best.later });
+      if (out.length >= max) break;
+    }
+    return out;
+  };
+
+  return { viaStart, single, viaEnd, effDep };
 }
 
 /** office or home time, with delays when we know them */

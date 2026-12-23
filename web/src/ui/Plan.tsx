@@ -6,7 +6,7 @@ import { Cards } from './Cards.tsx';
 import { Card, Hero, Line, PlatformBadge } from './kit.tsx';
 import { LatePill, Lines, MapButton, SeatRow, Steps, WayLine } from './parts.tsx';
 import { platformsOf } from './platforms.ts';
-import { leftText, liveText, mainLeg, mins, NB, placeName, seatRecord, tipText, towards } from './text.ts';
+import { firstTowards, leftText, liveText, mainLeg, mins, NB, placeName, seatRecord, tipText, towards } from './text.ts';
 
 export function Plan({ trip }: { trip: Trip }) {
   const s = useApp((x) => x);
@@ -30,7 +30,7 @@ export function Plan({ trip }: { trip: Trip }) {
     const again = !!session.missedLegs?.length && two && last.startsHere && option.kind === 'seat';
     hero = (
       <Hero label={`${stationName(first.from)} station`} time={fmt(e0.dep)} corner={<PlatformBadge value={platformsOf(first).join(', ')} />}
-        title={`Catch the train towards ${two ? stationName(first.to) : towards(first, option.dir)}`}
+        title={`Catch the train towards ${firstTowards(option)}`}
         sub={<Lines of={[
           phase === 'before' && !session.leftHome && (leave.time <= now ? 'Leave home now' : `Leave home at ${fmt(leave.time)}, in ${mins(leave.time - now)}`),
           again && `You still get the ${fmt(last.dep)}, the seat train`,
@@ -50,7 +50,7 @@ export function Plan({ trip }: { trip: Trip }) {
   } else if (phase === 'ride1') {
     const gap = eLast.dep - e0.arr;
     hero = (
-      <Hero label={`${stationName(first.to)} train, get down at`} time={fmt(e0.arr)} corner={<LatePill e={e0} />}
+      <Hero label={`${firstTowards(option)} train, get down at`} time={fmt(e0.arr)} corner={<LatePill e={e0} />}
         title={stationName(first.to)} sub={<Lines of={[liveText(first, e0, live[first.tripId], tt, false), `Then ${gap} min to change`]} />}>
         <div className="btns">{missBtn}<MapButton station={first.to} /></div>
       </Hero>
@@ -66,7 +66,7 @@ export function Plan({ trip }: { trip: Trip }) {
         sub={ask
           ? <Lines of={[`If your train now says ${name}, stay in your seat. If not, change platform. ${left > 0 ? `You have ${mins(left)}.` : 'It leaves now.'}`, lateLine,
             days >= 3 && (l!.same >= l!.changed ? `Same train on ${l!.same} of ${days} days` : `You changed on ${l!.changed} of ${days} days`)]} />
-          : <Lines of={[session.sameTrain === 'same' ? `This train goes to ${name}. ${leftText(eLast.dep, now)}` : `It starts here, seat chance. ${leftText(eLast.dep, now)}`, seats, lateLine]} />}>
+          : <Lines of={[session.sameTrain === 'same' ? `This train goes to ${name}. ${leftText(eLast.dep, now)}` : `${last.startsHere ? 'It starts here, seat chance' : 'May have to stand'}. ${leftText(eLast.dep, now)}`, seats, lateLine]} />}>
         <div className="btns">
           {ask ? <>
             <button type="button" className="btn white" onClick={() => answerSameTrain('same', at)}>Same train</button>
@@ -84,7 +84,7 @@ export function Plan({ trip }: { trip: Trip }) {
       </Hero>
     );
   }
-  const asking = phase === 'change' && session.sameTrain === null && last.from !== 'NEU';
+  const asking = phase === 'change' && session.sameTrain === null && (last.from === 'PNVL' || last.from === 'TNA');
 
   // He has not said that he left, so the list does not say it for him.
   const list = canLeave ? steps.map((x) => (x.title === 'Left home' ? { ...x, title: 'Leave home' } : x)) : steps;

@@ -22,8 +22,8 @@ export interface EveningArgs {
   /** minute he walks out of office. He can take trains from leftAt + digToOfficeMin + 3 */
   leftAt: number;
   settings: Settings; live?: LiveMap; now?: number; exclude?: string[];
-  /** default DIGH. TNA: he is already at Thane, only trains that start there */
-  from?: 'DIGH' | 'TNA';
+  /** default DIGH. TNA: he is already at Thane, only trains that start there. Any other station: the next trains home from there */
+  from?: StationCode;
   /** first minute he can stand on the platform, instead of the one computed from leftAt */
   at?: number;
   /** not needed: there is no office time in the evening, and public holidays are known by themselves */
@@ -33,9 +33,11 @@ export interface EveningResult {
   seat: Option | null; direct: Option | null;
   /** later or other ways, by departure (for "If you miss it") */
   more: Option[];
-  /** trains from Digha Gaon that end before Khandeshwar. terminus is a station code: use stationName() */
-  endsEarly: { tripId: string; dep: number; terminus: StationCode }[];
+  /** trains from Digha Gaon that end before Khandeshwar, with the train he changes to, by departure */
+  via: Via[];
 }
+/** later: departures of the next trains home from the same station, in case the first one is missed */
+export interface Via { option: Option; later: number[] }
 export interface SeatTrainHome { tripId: string; depThane: number; depDigha: number; atKhandeshwar: number }
 export type DelaySource = 'live' | 'behind' | 'none';
 export interface Delay { delay: number; source: DelaySource; behind?: string }

@@ -1,12 +1,12 @@
 /** Evening: "I'm leaving", the two ways home, and the calm end of a trip. Also the off states. */
-import { eveningOptions, evaluate, fmt, holidayOn, isOnDay, leaveByList, recordFrom, stationName, usualPlan } from '../core/index.ts';
+import { eveningOptions, evaluate, fmt, holidayOn, isOnDay, leaveByList, recordFrom, stationName, usualPlan, type Leg, type Via } from '../core/index.ts';
 import { cancelTrip, closeReached, leaveNow, openPage, openSheet, REMIND_MIN, setSchedule, take, toggleReminder } from '../state/actions.ts';
 import { addDays, dayIsOn, prefs, useApp, type State, type Trip } from '../state/store.ts';
 import { Cards, LineLate } from './Cards.tsx';
 import { Bell, Card, Hero, Line, Title } from './kit.tsx';
 import { OptionCard, SeatRow } from './parts.tsx';
 import { platformsOf } from './platforms.ts';
-import { dayName, reachOf, shortDate } from './text.ts';
+import { dayName, reachOf, shortDate, towards } from './text.ts';
 
 export function Leave() {
   const s = useApp((x) => x);
@@ -55,14 +55,22 @@ export function PickHome() {
       {faster <= SEAT_FIRST_MAX && seat}
       {r.direct && <OptionCard o={r.direct} ev={ev(r.direct)} settings={settings} title={faster > 0 ? `Faster by ${faster} min` : undefined} onTake={take} />}
       {faster > SEAT_FIRST_MAX && seat}
-      {!r.seat && !r.direct && <p className="note">No more trains to Khandeshwar in the timetable for today.</p>}
-      {r.endsEarly.length > 0 && (
-        <Card gap="t12" title="These end before your station">
-          {r.endsEarly.map((t) => <li key={t.tripId}><Line t={fmt(t.dep)} text="From Digha Gaon" right={`Ends at ${stationName(t.terminus)}`} late /></li>)}
-        </Card>
-      )}
+      {!r.seat && !r.direct && !r.via.length && <p className="note">No more trains to Khandeshwar in the timetable for today.</p>}
+      {r.via.length > 0 && <Card gap="t12" title="With a change on the way">{r.via.map((v) => <ViaLine key={v.option.id} v={v} />)}</Card>}
       <button type="button" className="btn plain foot" onClick={() => openSheet({ name: 'tell' })}>Tell someone</button>
     </>
+  );
+}
+
+/** A train that ends before his station, and the trains he can change to. */
+function ViaLine({ v: { option: o, later } }: { v: Via }) {
+  const [a, b] = o.legs as [Leg, Leg], mid = stationName(b.from), t = fmt(a.dep), home = `Home ${fmt(reachOf(o))}`;
+  const then = `Then the ${fmt(b.dep)} to ${towards(b, 'home')}`, more = later.length ? `Next ones ${later.map((x) => fmt(x)).join(', ')}` : '';
+  return (
+    <li>
+      <Line t={t} text={<>{towards(a, 'home')} train<small>Get down at {mid} {fmt(a.arr)}</small><small>{then}</small>{more && <small>{more}</small>}{o.legs.some((l) => l.mayNotRun) && <small>May not run every day</small>}</>} right={home}
+        onClick={() => take(o)} aria={`Take the ${t} to ${towards(a, 'home')}. Get down at ${mid} at ${fmt(a.arr)}. ${then}. ${home}`} />
+    </li>
   );
 }
 

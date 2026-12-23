@@ -3,7 +3,7 @@ import { fmt, localDate, mapsUrl, passText, stationName, usualPlan, type Backup,
 import { isAndroid, native } from '../bridge.ts';
 import { closeSheet, goBack, installUpdate, lookForUpdate, openPage, openSheet, pickBackup, restore, saveBackup, say, setPass, setSetting, updateTimetable } from '../state/actions.ts';
 import { LIMITS, readWakes } from '../state/saved.ts';
-import { getState, newVersion, passOf, useApp, type SettingsPage, type State } from '../state/store.ts';
+import { prefs, getState, newVersion, passOf, useApp, type SettingsPage, type State } from '../state/store.ts';
 import { marksAhead } from './Days.tsx';
 import { Choice, NavRow, Notice, Seg, Sheet, Stepper, SwitchRow, Title } from './kit.tsx';
 import { KINDS, nameOf } from './Tell.tsx';
@@ -239,7 +239,7 @@ export function RestoreSheet({ backup: b }: { backup: Backup }) {
 }
 
 export function UpdatePage() {
-  const s = useApp((x) => x), u = s.update, ready = newVersion(s);
+  const s = useApp((x) => x), u = s.update, ready = newVersion(s), auto = prefs(s).autoUpdate;
   return (
     <>
       <Title title="App update" onBack={goBack} />
@@ -248,8 +248,9 @@ export function UpdatePage() {
         {ready && <NavRow label={`GoLocal ${ready.versionName} is ready`} sub={ready.size ? sizeText(ready.size) : undefined} value="See" onClick={() => openSheet({ name: 'update' })} />}
         <Row label="Check for update" value={u.busy ? 'Wait' : 'Check'} onClick={() => lookForUpdate(true)}
           sub={u.busy ? 'Looking' : u.error && !u.info ? (u.error === 'offline' ? 'No internet' : 'Could not check. Try again later') : u.none ? 'You have the newest version' : u.day ? `Last looked ${shortDate(u.day)}` : undefined} />
+        <SwitchRow label="Update by itself" sub="While the phone is charging" on={auto} onChange={(v) => setSetting('autoUpdate', v)} />
       </ul>
-      <p className="note">GoLocal looks once a day, only when you open it. It never downloads by itself.</p>
+      <p className="note">{auto ? 'New versions go in by themselves while the phone is charging, never during a trip.' : 'Nothing is downloaded until you tap Update.'} Your trips and settings stay.</p>
     </>
   );
 }
@@ -262,7 +263,7 @@ export function UpdateSheet() {
       {i.notes.length > 0 ? <ul className="bullets">{i.notes.slice(0, 12).map((n, k) => <li key={k}>{n}</li>)}</ul> : <p>Small fixes.</p>}
       {p != null && (
         <div><div className="bar" role="progressbar" aria-label="Download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}><i style={{ transform: `scaleX(${p / 100})` }} /></div>
-          <p role="status">{p < 100 ? `Getting it, ${p}%` : 'Ready. Say yes when Android asks to install it.'}</p></div>
+          <p role="status">{p < 100 ? `Getting it, ${p}%` : 'Ready. GoLocal closes for a moment, then open it again. If Android asks, say yes.'}</p></div>
       )}
       {u.error && <p className="warntext" role="alert">{u.error === 'offline' ? 'No internet. Try again.' : 'That did not work. The old version stays. Try again.'}</p>}
       <p>{i.size ? `${sizeText(i.size)}. ` : ''}Your trips and settings stay.</p>

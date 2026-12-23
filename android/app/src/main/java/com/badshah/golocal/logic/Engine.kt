@@ -281,6 +281,15 @@ class WatchEngine(
         return Outcome(s.copy(lastCallDone = true), listOf(Alert(Alert.Kind.LEAVE, "Last call for the ${fmt(first.dep)}", text, "main", 0, first.tripId)))
     }
 
+    /** No trip now and none that begins within the next [QUIET_BEFORE] minutes. */
+    fun isQuiet(now: LocalDateTime): Boolean {
+        val soon = now.plusMinutes(QUIET_BEFORE.toLong())
+        return listOf(now.toLocalDate(), soon.toLocalDate()).distinct().all { date ->
+            val p = planFor(date) ?: return@all true
+            minutesOf(date, soon) < p.from || minutesOf(date, now) > p.until
+        }
+    }
+
     private fun inWindow(now: LocalDateTime): Boolean = planFor(now.toLocalDate())?.let { minutesOf(it.date, now) in it.from..it.until } == true
 
     /** "Left home", or the app was opened during the window. */
@@ -462,6 +471,7 @@ class WatchEngine(
 
     companion object {
         private const val EVERY = 5
+        private const val QUIET_BEFORE = 45
         private const val EVERY_CLOSE = 3
         private const val CLOSE = 10
         private const val ASK_BEFORE_START = 10

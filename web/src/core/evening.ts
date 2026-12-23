@@ -7,6 +7,8 @@ import { runsOf, serves, serving, stopAt } from './runs.ts';
 
 /** minutes he needs from the station gate to the platform: at least 3, better 5 */
 const PLATFORM_MIN = 3, PLATFORM_GOOD = 5;
+/** trains with a change on the way, on one screen */
+const MAX_VIA = 4;
 
 export function eveningOptions(a: EveningArgs): EveningResult {
   const at = a.at ?? a.leftAt + a.settings.digToOfficeMin + PLATFORM_MIN;
@@ -15,7 +17,11 @@ export function eveningOptions(a: EveningArgs): EveningResult {
 
   if (a.from === 'TNA') {
     const list = f.single('home', 'seat', 'TNA', 'KLMG', at, 4, (r) => r.startsAt === 'TNA');
-    return { seat: list[0] ?? null, direct: null, more: list.slice(1), endsEarly: [] };
+    return { seat: list[0] ?? null, direct: null, more: list.slice(1), via: [] };
+  }
+  if (a.from && a.from !== 'DIGH') {
+    const list = f.single('home', 'direct', a.from, 'KLMG', at, 4);
+    return { seat: null, direct: list[0] ?? null, more: list.slice(1), via: [] };
   }
 
   const seats = f.viaStart('home', 'seat', 'DIGH', 'TNA', 'KLMG', at, 12);
@@ -29,16 +35,10 @@ export function eveningOptions(a: EveningArgs): EveningResult {
     ...directs.slice(1),
   ].sort((x, y) => firstDep(x) - firstDep(y) || reachOf(x) - reachOf(y));
 
-  // The same period: until the seat train comes back through Digha Gaon.
-  const until = seat ? seat.legs[seat.legs.length - 1]!.dep : direct ? firstDep(direct) + 20 : at + 30;
-  const endsEarly = runsOf(a.tt, a.date).flatMap((r) => {
-    const s = stopAt(r, 'DIGH'), i = r.stops.findIndex((x) => x.code === 'DIGH'), first = r.stops[i + 1];
-    if (r.hidden || !s || !first || !r.endsAt || r.trip.direction !== 'down' || r.stops.some((x, k) => k > i && x.code === 'KLMG')) return [];
-    const dep = f.effDep(r, 'DIGH');
-    return dep >= at && s.dep <= until ? [{ tripId: r.trip.id, dep: s.dep, terminus: r.endsAt }] : [];
-  }).sort((x, y) => x.dep - y.dep);
+  // A second train that also stops at Digha Gaon is the direct one: no reason to change into it.
+  const via = f.viaEnd('DIGH', 'KLMG', at, MAX_VIA, (r) => serves(r, 'DIGH', 'KLMG'));
 
-  return { seat, direct, more, endsEarly };
+  return { seat, direct, more, via };
 }
 
 /** Trains that start at Thane and stop at his station, for the Leaving office screen. */

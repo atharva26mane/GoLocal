@@ -66,7 +66,9 @@ const after = (leg: { dep: number }, now: number) => (now > leg.dep ? now : leg.
 /** The new way when it needs no question: same seat routine as before (rule 4), or the only trains there are. */
 function autoWay(s: Session, old: Option, from: StationCode, at: number, c: Ctx): Option | null {
   if (s.dir === 'office') return bestMorning(morningOptions({ ...c, from: morningAt(from), at, exclude: s.missed }), c.settings);
-  const seat = eveningOptions({ ...c, leftAt: s.startedAt, at, from: from === 'TNA' ? 'TNA' : 'DIGH', exclude: s.missed }).seat;
+  const { seat, direct } = eveningOptions({ ...c, leftAt: s.startedAt, at, from, exclude: s.missed });
+  // On the way only the next train home is left. There is nothing to choose.
+  if (from !== 'DIGH' && from !== 'TNA') return direct;
   return seat && (from === 'TNA' || (old.kind === 'seat' && lastLeg(seat).tripId === lastLeg(old).tripId)) ? seat : null;
 }
 
@@ -115,9 +117,9 @@ export function choicesFor(s: Session, ctx: Ctx): Option[] {
 
 function waysFrom(s: Session, from: StationCode, at: number | undefined, c: Ctx): Option[] {
   if (s.dir === 'office') return morningOptions({ ...c, from: morningAt(from), at: at ?? c.now, exclude: s.missed });
-  const r = eveningOptions({ ...c, leftAt: s.startedAt, at, from: from === 'TNA' ? 'TNA' : 'DIGH', exclude: s.missed });
+  const r = eveningOptions({ ...c, leftAt: s.startedAt, at, from, exclude: s.missed });
   const slow = r.seat && r.direct && reachOf(r.seat) - reachOf(r.direct) > SEAT_HOME_MAX;
-  return [...(slow ? [r.direct, r.seat] : [r.seat, r.direct]), ...r.more].filter((o): o is Option => !!o);
+  return [...(slow ? [r.direct, r.seat] : [r.seat, r.direct]), ...[...r.more, ...r.via.map((x) => x.option)].sort((x, y) => x.legs[0]!.dep - y.legs[0]!.dep)].filter((o): o is Option => !!o);
 }
 
 /** "If you miss it": the next one or two ways, by departure. Empty when he is not waiting for a train. */

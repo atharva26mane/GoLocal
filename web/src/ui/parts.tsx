@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { fmt, type EvalLeg, type Evaluation, type Option, type Settings, type Step } from '../core/index.ts';
 import { answerSeat, openPage } from '../state/actions.ts';
 import { cx, Line } from './kit.tsx';
-import { orList, platformsOf } from './platforms.ts';
+import { orList, platformsOf, PLACES } from './platforms.ts';
 import { useApp } from '../state/store.ts';
 import { cardText, lateBy, NB, placeName, reachOf, seatRecord, wayText } from './text.ts';
 
@@ -23,7 +23,7 @@ export function Steps({ steps, option, seats }: { steps: Step[]; option: Option;
     if (s.state === 'done') return undefined;
     if (seats && s.id === 'board' && s.legIndex === option.legs.length - 1 && option.legs.length > 1) return s.sub?.replace('seat chance', seats.charAt(0).toLowerCase() + seats.slice(1)) ?? seats;
     const next = s.id === 'reach' && s.legIndex != null ? option.legs[s.legIndex + 1] : undefined;
-    return next && s.sub && !s.sub.startsWith('You would') && (next.from === 'TNA' || next.from === 'NEU') ? `${s.sub.replace(' calmly', '')}, platform${NB}${orList(platformsOf(next))}` : s.sub;
+    return next && s.sub && !s.sub.startsWith('You would') && platformsOf(next).length > 0 && next.from !== 'PNVL' ? `${s.sub.replace(' calmly', '')}, platform${NB}${orList(platformsOf(next))}` : s.sub;
   };
   return (
     <ol className="steps">
@@ -48,9 +48,9 @@ export function SeatRow({ seat }: { seat: 'seat' | 'standing' | null }) {
     </div>
   );
 }
-export const MapButton = ({ station, className = 'ghost', children = 'Platform map' }: { station: string; className?: string; children?: ReactNode }) => (
+export const MapButton = ({ station, className = 'ghost', children = 'Platform map' }: { station: string; className?: string; children?: ReactNode }) => (PLACES.some((p) => p.code === station) ? (
   <button type="button" className={`btn ${className}`} onClick={() => openPage({ name: 'platforms', station })}>{children}</button>
-);
+) : null);
 
 /** One train he can switch to, as a line. */
 export function WayLine({ o, settings, full, plan, onTake }: { o: Option; settings: Settings; full: boolean; plan?: Option | null; onTake: (o: Option) => void }) {

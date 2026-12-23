@@ -38,7 +38,7 @@ export function Choose() {
   const ev = (o: Option) => evaluate(o, s.live, s.tt, s.date, s.now, settings);
   const allLate = !home && list.length > 0 && list.every((o) => lateBy(o, settings) > 0);
   const cards = home ? firsts.slice(0, 2) : allLate ? firsts.slice(0, 1) : firsts.filter((o) => !lateBy(o, settings)).slice(0, 2);
-  const rows = (home ? list : firsts).filter((o) => !cards.includes(o)).slice(0, 2);
+  const rows = (home ? list : firsts).filter((o) => !cards.includes(o)).slice(0, home ? 4 : 2);
   const seat = cards.find((o) => o.kind === 'seat'), direct = cards.find((o) => o.kind === 'direct');
   const faster = home && seat && direct ? reachOf(seat) - reachOf(direct) : 0;
   const lateFirst = session.needChoice === 'late' && s.session!.option;

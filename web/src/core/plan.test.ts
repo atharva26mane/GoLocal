@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestMorning, eveningOptions, isHidden, isScheduleOn, morningOptions, runsOn, seatTrainsHome, seedTimetable, sideTrain, usualPlan } from './index.ts';
+import { bestMorning, eveningOptions, fmt, isHidden, isScheduleOn, morningOptions, runsOn, seatTrainsHome, seedTimetable, sideTrain, usualPlan } from './index.ts';
 import type { MorningArgs, Timetable, Trip } from './index.ts';
 import { ladiesTip } from './rules.ts';
 import { at, edit, FULL, HAND, MON, PLAN, PLAN_732, SAT, settings, shift, show, SUN, THU } from './testkit.ts';
@@ -98,7 +98,7 @@ describe('usual plan when the timetable changes: rules, not train numbers', () =
     expect(plan(none)).toBeNull();
     expect(morning(none, 'KLMG', '7:10')).toEqual([]);
     expect(bestMorning([], settings)).toBeNull();
-    expect(evening(none, '18:00')).toEqual({ seat: null, direct: null, more: [], endsEarly: [] });
+    expect(evening(none, '18:00')).toEqual({ seat: null, direct: null, more: [], via: [] });
     expect(seatTrainsHome({ tt: none, date: THU, from: 0, settings })).toEqual([]);
   });
   it('the timetable inside the app gives a plan that is on time', () => {
@@ -119,7 +119,10 @@ describe.each([['hand-collected', HAND], ['full runs', FULL]])('evening, %s time
     expect(r.seat!.legs[0]!.pfDep).toBe(3);
     expect(r.seat!.legs[1]).toMatchObject({ startsHere: true, terminus: 'PNVL', tip: 'Avoid the 3 coaches at the Thane end. They are ladies coaches.' });
     expect(show(r.direct)).toBe('99047 DIGH 6:15-6:56 KLMG = 7:01');
-    expect(r.endsEarly).toEqual([{ tripId: '99253', dep: at('18:22'), terminus: 'NEU' }, { tripId: '99255', dep: at('18:34'), terminus: 'NEU' }]);
+    expect(r.via.map((v) => `${show(v.option)} ${v.later.map((x) => fmt(x))}`)).toEqual([
+      '99253 DIGH 6:22-6:47 NEU + 98191 NEU 6:56-7:13 KLMG = 7:18 7:07,7:11', '99255 DIGH 6:34-6:59 NEU + 98193 NEU 7:07-7:24 KLMG = 7:29 7:11,7:21',
+      '99257 DIGH 6:54-7:19 NEU + 98199 NEU 7:25-7:42 KLMG = 7:47 7:40,7:51',
+    ]);
     expect(show(r.more[0])).toBe('99054 DIGH 6:24-6:29 TNA + 99049 TNA 6:34-7:21 KLMG = 7:26');
   });
   it('prefers a first train that leaves him 5 minutes for the same seat train', () => {
@@ -143,7 +146,7 @@ describe.each([['hand-collected', HAND], ['full runs', FULL]])('evening, %s time
   });
   it('8:40 pm still has a way home', () => { expect(show(evening(tt, '20:40').direct)).toBe('99059 DIGH 8:55-9:37 KLMG = 9:42'); });
   it('too late for every train: empty, no error', () => {
-    expect(evening(tt, '22:30')).toMatchObject({ seat: null, direct: null, more: [], endsEarly: [] });
+    expect(evening(tt, '22:30')).toMatchObject({ seat: null, direct: null, more: [], via: [] });
   });
   it('list on the Leaving office screen', () => {
     const l = seatTrainsHome({ tt, date: THU, from: at('17:54'), settings });
@@ -175,7 +178,7 @@ describe('which trains count', () => {
     expect(JSON.stringify(morning(tt, 'KLMG', '7:15'))).not.toMatch(/98029|99016/);
   });
   it('a train that does not run on Sunday is not offered on Sunday', () => {
-    const has = (date: string) => evening(HAND, '18:00', { date }).endsEarly.map((x) => x.tripId);
+    const has = (date: string) => evening(HAND, '18:00', { date }).via.map((x) => x.option.legs[0]!.tripId);
     expect(has(THU)).toContain('99255');
     expect(has(SUN)).not.toContain('99255');
   });

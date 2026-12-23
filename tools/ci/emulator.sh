@@ -21,9 +21,37 @@ logcat=$!
 tests() {
   adb install -r -t -g test-apks/app-debug.apk || return 1
   adb install -r -t -g test-apks/app-debug-androidTest.apk || return 1
-  timeout 1200 adb shell am instrument -w -r "$app.test/androidx.test.runner.AndroidJUnitRunner" > "$dir/instrument.txt" 2>&1
+  timeout 1200 adb shell am instrument -w -r -e notClass "$app.SelfUpdateTest" "$app.test/androidx.test.runner.AndroidJUnitRunner" > "$dir/instrument.txt" 2>&1
   adb exec-out run-as "$app" tar -cf - -C files ci kv 2>/dev/null | tar -xf - -C "$dir" || echo "The files of the test could not be copied"
   python3 tools/ci/instrument_report.py "$dir/instrument.txt"
+}
+
+# A new version goes in by itself: no question, the data stays, and the alarms are set again.
+self_update() {
+  local before after
+  adb shell am force-stop "$app"
+  adb shell appops set "$app" REQUEST_INSTALL_PACKAGES allow
+  adb shell am start -W -n "$app/.MainActivity"
+  sleep 8
+  adb exec-out run-as "$app" sh -c 'echo stays > files/stays.txt'
+  adb shell am force-stop "$app"
+  before=$(adb shell dumpsys package "$app" | grep -m1 lastUpdateTime | tr -d '\r')
+  sleep 2
+  timeout 90 adb shell am instrument -w -r -e class "$app.SelfUpdateTest" "$app.test/androidx.test.runner.AndroidJUnitRunner" > "$dir/self-update.txt" 2>&1
+  sleep 12
+  after=$(adb shell dumpsys package "$app" | grep -m1 lastUpdateTime | tr -d '\r')
+  adb exec-out screencap -p > "$dir/self-update.png"
+  echo "before: $before"
+  echo "after:  $after"
+  adb shell dumpsys package "$app" | grep -m3 -iE "installerPackageName|initiatingPackage"
+  if [ "$before" = "$after" ]; then
+    echo "NOT installed"
+    tail -20 "$dir/self-update.txt"
+    return 1
+  fi
+  [ "$(adb exec-out run-as "$app" cat files/stays.txt | tr -d '\r')" = stays ] || { echo "The data is gone"; return 1; }
+  adb shell dumpsys alarm | grep -q "com.badshah.golocal.alarm.LEAVE" || { echo "No alarm after the update"; return 1; }
+  echo "Installed without a question, data and alarms are there"
 }
 
 # The whole way once for real: the app sets its alarm, the app is closed, the clock moves to one minute before the
@@ -67,11 +95,13 @@ print(int(datetime.datetime.fromisoformat(leave).replace(tzinfo=zoneinfo.ZoneInf
   echo "The current step is on the lock screen"
 }
 
-export -f tests real_alarm
+export -f tests self_update real_alarm
 export app dir
 result=0
 # shellcheck disable=SC2086  # $soft is one word or nothing
 bash tools/ci/run.sh $soft "emulator-$api-tests" bash -c tests || result=1
+# shellcheck disable=SC2086
+bash tools/ci/run.sh $soft "emulator-$api-self-update" bash -c self_update || result=1
 # shellcheck disable=SC2086
 bash tools/ci/run.sh $soft "emulator-$api-real-alarm" bash -c real_alarm || result=1
 adb shell dumpsys package "$app" > "$dir/package.txt" 2>&1

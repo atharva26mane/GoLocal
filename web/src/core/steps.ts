@@ -56,7 +56,7 @@ export function stepsFor(session: Session, evaluation: Evaluation, now: number, 
   o.legs.forEach((l, i) => {
     const e = legs[i]!, lastLeg = i === o.legs.length - 1;
     // His stop on short trains, the name on the indicator for the long one.
-    const towards = lastLeg ? l.terminus ?? (home ? 'PNVL' : 'TNA') : l.to;
+    const towards = lastLeg ? l.terminus ?? (home ? 'PNVL' : 'TNA') : o.kind === 'via' ? l.terminus ?? l.to : l.to;
     const sub = [
       l.startsHere && lastLeg ? 'Starts here, seat chance' : lastLeg ? 'May have to stand' : '',
       l.mayNotRun ? 'May not run every day' : '',
