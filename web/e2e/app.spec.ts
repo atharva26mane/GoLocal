@@ -1,0 +1,221 @@
+import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+import { event, expect, hero, log, minute, open, screen, setLive, stored, test, until } from './helpers.ts';
+import type { Settings, Timetable } from '../src/core/index.ts';
+
+const btn = (p: Page, n: string | RegExp) => p.getByRole('button', { name: n }).first();
+const theme = (p: Page) => p.evaluate(() => document.documentElement.dataset.theme);
+const bg = (p: Page) => p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+const everything = (p: Page) => p.evaluate(() => Object.fromEntries(['session', 'trips', 'watch', 'today', 'learn'].map((k) => [k, localStorage.getItem('gl:' + k)])));
+
+test('every setting is saved and used', async ({ page }) => {
+  await open(page, '11:30');
+  await btn(page, 'Settings').click();
+  const set = async (row: RegExp, tap: string, times: number) => { await btn(page, row).click(); for (let i = 0; i < times; i++) await btn(page, tap).click(); await btn(page, 'Done').click(); };
+  await set(/^Leave home/, '1 min earlier', 5);
+  await set(/^Reach office by/, '5 min later', 2);
+  await set(/^Digha Gaon to office/, 'More', 2);
+  await set(/^Khandeshwar to home/, 'Less', 1);
+  await set(/^Time needed to change/, 'More', 1);
+  await btn(page, '10 min').click();
+  await page.getByRole('switch', { name: 'Vibration' }).click();
+  await btn(page, /^Office place/).click();
+  await page.getByRole('textbox').fill('Office Park, Airoli');
+  await btn(page, 'Save').click();
+  const want: Partial<Settings> = { leaveLeadMin: 18, officeBy: 550, digToOfficeMin: 12, homeWalkMin: 4, changeMin: 6, lateAlertMin: 10, vibrate: false, officePlace: 'Office Park, Airoli' };
+  expect(await stored(page, 'settings')).toMatchObject(want);
+  expect(await stored(page, 'watch')).toMatchObject({ leaveLeadMin: 18, changeMin: 6, lateAlertMin: 10, vibrate: false, walkEndMin: 12 });
+  await page.reload();
+  await btn(page, 'Settings').click();
+  await expect(btn(page, /^Leave home/)).toContainText('7:05');
+  await expect(btn(page, /^Reach office by/)).toContainText('9:10');
+  await expect(btn(page, /^Office place/)).toContainText('Office Park, Airoli');
+  await expect(page.getByRole('switch', { name: 'Vibration' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('button', { name: '10 min', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.sec').nth(1)).toHaveText('Alerts');
+  // A change under 5 minutes can not be set.
+  await btn(page, /^Time needed to change/).click();
+  await btn(page, 'Less').click();
+  await expect(btn(page, 'Less')).toBeDisabled();
+});
+
+test('themes switch at once and are remembered', async ({ page }) => {
+  await open(page, '7:17');
+  expect(await theme(page)).toBe('light');
+  await page.emulateMedia({ colorScheme: 'dark' }); // same as phone
+  await expect.poll(() => theme(page)).toBe('dark');
+  expect(await bg(page)).toBe('rgb(12, 23, 22)');
+  await btn(page, 'Settings').click();
+  await btn(page, 'Light').click();
+  expect(await theme(page)).toBe('light');
+  expect(await bg(page)).toBe('rgb(237, 243, 242)');
+  await btn(page, 'Dark').click();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.reload();
+  expect(await theme(page)).toBe('dark');
+  expect((await log(page)).filter((x) => x[0] === 'bars')).toEqual([['bars', true]]);
+});
+
+test('test mode shows everything and touches nothing', async ({ page }) => {
+  await open(page, '7:17', { storage: { learn: { PNVL: { same: 1, changed: 1 } } }, live: { 98029: { delay: 0, at: 'CBD BELAPUR' } } });
+  await btn(page, 'Missed it').click();
+  await minute(page);
+  const before = await everything(page), asked = (await log(page)).length;
+  await btn(page, 'Settings').click();
+  await btn(page, /^Try another time/).click();
+  await btn(page, /^First train is late/).click();
+  await expect(page.locator('.testbar')).toContainText('Test: Wed 23 Dec, 7:17');
+  await expect(page.locator('.testbar')).toContainText('Nothing is saved');
+  await screen(page, 'choose');
+  await expect(page.locator('.alertbox h1')).toHaveText('The 7:23 is 15 min late');
+  await page.locator('.opt .btn').first().click();
+  await screen(page, 'plan');
+  for (let i = 0; i < 14; i++) await btn(page, 'Go 5 minutes ahead').click();
+  await screen(page, 'reached');
+  await page.getByRole('button', { name: 'Seat', exact: true }).click();
+  await btn(page, 'Trips').click();
+  await expect(page.locator('.trip')).toHaveCount(1); // only pretended
+  await btn(page, 'Today').click();
+  await page.getByRole('switch').click();
+  await screen(page, 'off');
+  expect(await everything(page)).toEqual(before);
+  expect((await log(page)).slice(asked).filter((x) => ['http', 'watch', 'today'].includes(x[0] as string))).toEqual([]);
+  await btn(page, 'Stop').click();
+  await expect(page.locator('.testbar')).toHaveCount(0);
+  await screen(page, 'plan');
+  await expect(hero(page).locator('.hero-time')).toHaveText('7:32');
+  await btn(page, 'Trips').click();
+  await expect(page.locator('.offcard h1')).toHaveText('No trips yet');
+  expect((await everything(page)).learn).toBe(before.learn);
+});
+
+test('test mode with any day and time, and after a restart it is over', async ({ page }) => {
+  await open(page, '12:00');
+  await btn(page, 'Settings').click();
+  await btn(page, /^Try another time/).click();
+  await page.getByLabel('Day').fill('2027-01-02');
+  await page.getByLabel('Time').fill('18:00');
+  await btn(page, 'Start').click();
+  await expect(page.locator('.testbar')).toContainText('Sat 2 Jan, 6:00');
+  await screen(page, 'off');
+  await btn(page, 'Start today’s schedule').click();
+  await screen(page, 'leave');
+  await btn(page, 'I’m leaving').click();
+  await screen(page, 'pickhome');
+  await page.reload();
+  await expect(page.locator('.testbar')).toHaveCount(0);
+  await expect(page.locator('.brand-sub')).toHaveText('Wednesday, 23 Dec');
+  expect(await stored(page, 'today')).toBeNull();
+});
+
+test('phone back button', async ({ page }) => {
+  await open(page, '11:30', { storage: {} });
+  const exits = async () => (await log(page)).filter((x) => x[0] === 'exit').length;
+  await btn(page, 'Settings').click();
+  await btn(page, /^Leave home/).click();
+  await event(page, 'back');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await btn(page, /^Check live trains/).click();
+  await event(page, 'back');
+  await screen(page, 'settings');
+  await event(page, 'back');
+  await screen(page, 'leave');
+  expect(await exits()).toBe(0);
+  await event(page, 'back');
+  expect(await exits()).toBe(1);
+});
+
+test('alerts not allowed: card, fix rows and the test alert', async ({ page }) => {
+  await open(page, '7:05', { perms: { notifications: false, battery: false } });
+  await expect(page.locator('.perm')).toContainText('Alerts are not allowed');
+  await btn(page, 'Allow').click();
+  expect((await log(page)).at(-1)).toEqual(['request', 'notifications']);
+  await btn(page, 'Settings').click();
+  await btn(page, /^Run in background: not allowed/).click();
+  expect((await log(page)).at(-1)).toEqual(['request', 'battery']);
+  await btn(page, /^Send a test alert/).click();
+  await expect(page.locator('.snack')).toContainText('Alerts are not allowed yet');
+  await page.evaluate(() => { window.__mock!.permissions = { notifications: true, exactAlarms: true, battery: true }; window.__golocal!.event('permissions', ''); });
+  await btn(page, /^Send a test alert/).click();
+  expect((await log(page)).at(-1)).toEqual(['testAlert']);
+  await btn(page, 'Today').click();
+  await expect(page.locator('.perm')).toHaveCount(0);
+});
+
+test('timetable: update now, no internet, and a new time from the phone', async ({ page }) => {
+  await open(page, '7:12');
+  await btn(page, 'Settings').click();
+  await btn(page, /^Update now/).click();
+  await page.clock.runFor(100);
+  await expect(page.locator('.snack')).toHaveText('Could not update. The saved timetable still works.');
+  // Android has saved a new timetable: the 7:43 now leaves at 7:41.
+  const next = JSON.parse(readFileSync(new URL('../src/core/seed.json', import.meta.url), 'utf8')) as Timetable;
+  next.trips = next.trips.map((t) => (t.id === '99018' ? { ...t, stops: t.stops.map((s) => (s[0] === 'PNVL' ? ['PNVL', s[1] - 2] : s)) } : t));
+  next.fetchedAt = '2026-12-23T01:40:00.000Z';
+  await page.evaluate((tt) => {
+    const seed = '99018';
+    localStorage.setItem('gl:timetable', tt);
+    localStorage.setItem('gl:sync', JSON.stringify({ lastOkAt: Date.now(), lastTryAt: Date.now(), etag: null, error: null, changes: [{ tripId: seed, from: 'PNVL', oldDep: 463, newDep: 461, at: Date.now() }] }));
+    window.__golocal!.event('timetable', '{"ok":true,"updated":true,"changes":[],"error":null}');
+  }, JSON.stringify(next));
+  await expect(btn(page, /^Changes to my trains/)).toContainText('1');
+  await expect(btn(page, /^Update now/)).toContainText('Last update Wed 23 Dec, 7:12');
+  await btn(page, /^Changes to my trains/).click();
+  await expect(page.locator('.srow')).toContainText('Now 7:41');
+  await btn(page, 'Today').click();
+  await expect(page.locator('.step', { hasText: 'Train to Thane' })).toContainText('7:41');
+});
+
+test('platforms: his trains on the right platform', async ({ page }) => {
+  await open(page, '7:17');
+  await btn(page, 'Platform map').click();
+  await expect(page.locator('.pf').first()).toContainText('Your 7:23');
+  await expect(page.locator('.pf').nth(1)).toContainText('Direct train 7:23');
+  for (const [name, n] of [['Panvel', 3], ['Nerul', 4], ['Digha Gaon', 2], ['Thane', 3]] as const) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.locator('.h2')).toHaveText(name);
+    await expect(page.locator('.pf')).toHaveCount(n);
+  }
+  await page.getByRole('button', { name: 'Back' }).click();
+  await screen(page, 'plan');
+  await until(page, '7:30');
+  await page.getByRole('button', { name: 'Panvel platform map' }).click();
+  await expect(page.locator('.h2')).toHaveText('Panvel');
+});
+
+test('check live trains', async ({ page }) => {
+  await open(page, '8:05', { live: { 99018: { delay: 6, at: 'KHARGHAR - BELPADA' }, 99020: 'old' } });
+  await btn(page, 'Settings').click();
+  await btn(page, /^Check live trains/).click();
+  await btn(page, /^Check the 7:43/).click();
+  await expect(btn(page, /^Check the 7:43/)).toContainText('At Kharghar, 6 min late. Updated 1 min ago');
+  await btn(page, /^Check the 8:04/).click();
+  await expect(btn(page, /^Check the 8:04/)).toContainText('The last report is too old');
+  await btn(page, 'Check 5 random trains').click();
+  await expect(page.locator('.card').first().locator('h2')).toHaveText(/\d of 5 have a live report/);
+  await expect(page.locator('.card').first().locator('.line')).toHaveCount(5);
+  await setLive(page, {});
+});
+
+test('keyboard: sheet keeps the focus, Escape closes it', async ({ page }) => {
+  await open(page, '11:30');
+  await btn(page, 'Settings').click();
+  const row = btn(page, /^Reach office by/);
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Reach office by' })).toBeFocused();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => !!document.activeElement?.closest('[role=dialog]'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(row).toBeFocused();
+});
+
+test('damaged saved data never stops the app', async ({ page }) => {
+  await open(page, '7:17', { storage: { session: { date: '2026-12-23', dir: 'office', option: { legs: [null] } }, trips: [null, { date: 5 }], timetable: { trips: 'x' }, settings: null, learn: null, sync: null } });
+  await screen(page, 'plan');
+  await expect(hero(page).locator('.hero-time')).toHaveText('7:23');
+  await btn(page, 'Trips').click();
+  await expect(page.locator('.offcard h1')).toHaveText('No trips yet');
+  await btn(page, 'Settings').click();
+  await screen(page, 'settings');
+});

@@ -1,0 +1,104 @@
+/** Small sentences for the screens. Short, calm words from the spec. Times and decisions come from core. */
+import {
+  fmt, matchStation, stationName,
+  type EvalLeg, type Evaluation, type Leg, type LiveTrain, type Option, type Settings, type Timetable,
+} from '../core/index.ts';
+import { orList, platformsOf } from './platforms.ts';
+
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const parts = (date: string) => { const [y, m, d] = date.split('-').map(Number) as [number, number, number]; return { y, m, d, w: new Date(y, m - 1, d).getDay() }; };
+export const dayName = (date: string) => DAYS[parts(date).w]!;
+/** Wednesday, 23 Dec */
+export const longDate = (date: string) => { const p = parts(date); return `${DAYS[p.w]}, ${p.d} ${MONTHS[p.m - 1]}`; };
+/** Wed 23 Dec */
+export const shortDate = (date: string) => { const p = parts(date); return `${DAYS[p.w]!.slice(0, 3)} ${p.d} ${MONTHS[p.m - 1]}`; };
+/** 23 Dec 2026 */
+export const fullDate = (date: string) => { const p = parts(date); return `${p.d} ${MONTHS[p.m - 1]} ${p.y}`; };
+
+/** Keeps "platform 2" and "on time" on one line. */
+export const NB = '\u00a0';
+export const mins = (n: number) => (n < 60 ? `${n}${NB}min` : n % 60 ? `${Math.floor(n / 60)}${NB}h ${n % 60}${NB}min` : `${n / 60}${NB}h`);
+export const lateText = (d: number) => (d > 0 ? `${d}${NB}min${NB}late` : `on${NB}time`);
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "between Belapur and Seawoods", "at Seawoods". Null when the report has no place in it. */
+export function whereIs(l: LiveTrain): string | null {
+  if (!l.lastStop) return null;
+  const here = stationName(l.lastStop), status = l.status ?? '';
+  if (/^\s*arriving/i.test(status)) return `arriving at ${stationName(matchStation(status) ?? l.lastStop)}`;
+  if (l.positionKind === 'at-station') return `at ${here}`;
+  // Names can have " - " inside ("KHARGHAR - BELPADA"), so every piece is matched by itself.
+  const next = status.replace(/^\s*between/i, '').split(/\s+-\s+|\s+and\s+/i).map((p) => matchStation(p)).find((c) => c && c !== l.lastStop);
+  return next ? `between ${here} and ${stationName(next)}` : `just left ${here}`;
+}
+export function agoText(updatedAt: number | undefined, nowMs: number): string {
+  const m = Math.max(0, Math.floor((nowMs - (updatedAt ?? nowMs)) / 60000));
+  return m ? `Updated ${m} min ago` : 'Updated just now';
+}
+/** "Now at Belapur, on time" */
+export function liveText(leg: Leg, e: EvalLeg, live: LiveTrain | undefined, tt: Timetable, withLate = true): string {
+  if (e.source === 'none') return 'Timetable only';
+  if (e.source === 'behind') {
+    const first = tt.trips.find((t) => t.id === e.behind)?.stops.find((s) => s[0] === leg.from)?.[1];
+    return `Behind the late ${first != null ? fmt(first) : 'train'}, so ${lateText(e.delay)}`;
+  }
+  const where = live && whereIs(live);
+  return where ? `Now ${where}${withLate ? `, ${lateText(e.delay)}` : ''}` : cap(lateText(e.delay));
+}
+export const leftText = (dep: number, now: number) => (dep <= now ? 'Leaving now' : `${mins(dep - now)} left`);
+
+/** The train he sits in for long, the last one of the plan. */
+export const mainLeg = (o: Option): Leg => o.legs[o.legs.length - 1]!;
+export const towards = (l: Leg, dir: Option['dir']) => stationName(l.terminus ?? (dir === 'home' ? 'PNVL' : 'TNA'));
+export const placeName = (o: Option) => (o.dir === 'office' ? 'Office' : 'Home');
+export const reachOf = (o: Option) => o.expected ?? o.reachPlace;
+export const lateBy = (o: Option, s: Settings) => (o.dir === 'office' ? Math.max(0, reachOf(o) - s.officeBy) : 0);
+
+/** One line for "If you miss it" and "Next choice". `full` names the second train. */
+export function wayText(o: Option, full: boolean, plan?: Option | null): string {
+  const a = o.legs[0]!, b = o.legs[1];
+  if (!b) {
+    if (o.kind === 'direct') return a.from === 'NEU' ? 'Next train to Thane, may have to stand' : 'Direct, no change';
+    return `Next train to ${towards(a, o.dir)}, starts here`;
+  }
+  const mid = stationName(b.from);
+  if (plan && mainLeg(plan).tripId === b.tripId) return `${mid}, same seat train`;
+  return full || o.kind === 'seat' ? `${mid}, then ${fmt(b.dep)} which starts at ${mid}` : `${mid}, 1 change`;
+}
+
+export interface CardText { title: string; tag: string; legs: { t: string; text: string }[] }
+/** Words of one choice card, with today's delays in the times. */
+export function cardText(o: Option, ev: Evaluation): CardText {
+  const a = o.legs[0]!, b = o.legs[1], home = o.dir === 'home';
+  const pf = (l: Leg) => { const p = platformsOf(l); return p.length ? `, platform${NB}${orList(p)}` : ''; };
+  const late = (i: number) => (ev.legs[i]!.delay > 0 ? `, ${ev.legs[i]!.delay} min late` : '');
+  const legs: CardText['legs'] = [];
+  let title: string, tag: string;
+  if (b) {
+    const mid = stationName(b.from), gap = ev.legs[1]!.dep - ev.legs[0]!.arr;
+    title = o.kind === 'nerul' ? 'Via Nerul' : 'Seat chance';
+    tag = o.kind === 'nerul' ? '1 change, second train starts at Nerul' : `Go back to ${mid}, train starts there`;
+    legs.push(
+      { t: fmt(ev.legs[0]!.dep), text: (home ? `${stationName(a.from)} to ${mid}` : stationName(a.from)) + pf(a) + late(0) },
+      { t: fmt(ev.legs[0]!.arr), text: `Reach ${mid}, ${gap} min to change` },
+      { t: fmt(ev.legs[1]!.dep), text: `${towards(b, o.dir)} train, starts here${late(1)}` },
+    );
+  } else {
+    const from = a.origin && a.origin !== a.from ? stationName(a.origin) : null;
+    title = a.startsHere ? 'Seat chance' : 'No change';
+    tag = a.startsHere ? `Next train to ${towards(a, o.dir)}, starts here` : from && !home ? `Comes from ${from}, may have to stand` : 'No change, may have to stand';
+    legs.push({ t: fmt(ev.legs[0]!.dep), text: stationName(a.from) + pf(a) + late(0) });
+  }
+  if (o.legs.some((l) => l.mayNotRun)) tag += '. May not run every day';
+  legs.push({ t: fmt(ev.reachStation), text: home ? stationName(mainLeg(o).to) : `Get down at ${stationName(mainLeg(o).to)}` });
+  return { title, tag, legs };
+}
+/** "On the 6:34, avoid the 3 coaches at the Thane end." + "They are ladies coaches." */
+export function tipText(o: Option): { bold: string; rest: string } | null {
+  const l = o.legs.find((x) => x.tip);
+  if (!l?.tip) return null;
+  const i = l.tip.indexOf('. ');
+  const first = i < 0 ? l.tip : l.tip.slice(0, i + 1);
+  return { bold: `On the ${fmt(l.dep)}, ${first.charAt(0).toLowerCase()}${first.slice(1)}`, rest: i < 0 ? '' : l.tip.slice(i + 2) };
+}

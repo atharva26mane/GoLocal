@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same ids as widget_on.xml. The id "background" lets the launcher round the corners in its own way. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_off_card"
+    android:clipToOutline="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="18dp"
+    android:paddingEnd="10dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/widget_sample_title"
+            android:textColor="@color/widget_off_title"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_sub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/widget_sample_sub"
+            android:textColor="@color/widget_off_sub"
+            android:textSize="15sp" />
+    </LinearLayout>
+
+    <!-- 72 x 44 as in the design. The padding makes the place to tap bigger. -->
+    <ImageView
+        android:id="@+id/widget_switch"
+        android:layout_width="88dp"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_name"
+        android:padding="8dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/widget_off_switch" />
+</LinearLayout>

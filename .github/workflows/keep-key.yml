@@ -1,0 +1,23 @@
+name: keep-key
+
+# GitHub throws a cache away when nobody used it for 7 days. The key that signs the app lives in such a cache (unless
+# the secret GOLOCAL_KEYSTORE_B64 is set), and without the same key an update cannot be installed over the old app.
+# So this reads it every few days. It does nothing else.
+
+on:
+  schedule:
+    - cron: '17 2 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  touch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache/restore@v5
+        with:
+          path: ~/.golocal-signing
+          key: golocal-signing-key-v1

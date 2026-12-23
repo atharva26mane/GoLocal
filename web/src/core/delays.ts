@@ -1,0 +1,75 @@
+/** How late a train is, from live reports and from late trains in front of it (rules 13 and 15). */
+import type { Leg, LiveMap, LiveTrain, StationCode, Timetable } from './types.ts';
+import type { Delay } from './params.ts';
+import { epochOf } from './time.ts';
+import { findRun, runsOf, stopAt } from './runs.ts';
+import type { Run } from './runs.ts';
+
+export const LIVE_MAX_AGE_MS = 5 * 60000;
+/** a train behind a late one leaves at least this much later */
+const BEHIND_GAP = 3;
+const BEHIND_WINDOW = 30;
+
+/** Report is usable now: not older than 5 min (and not from a wrong clock in the future). */
+export function isFresh(l: LiveTrain | undefined, date: string, now: number): l is LiveTrain {
+  if (!l?.ok || l.updatedAt == null) return false;
+  const age = epochOf(date, now) - l.updatedAt;
+  return age <= LIVE_MAX_AGE_MS && age >= -LIVE_MAX_AGE_MS - 60000;
+}
+
+type LegRef = Pick<Leg, 'tripId' | 'line' | 'from' | 'dep'>;
+export type DelayOf = (run: Run, from: StationCode) => Delay;
+const NONE: Delay = { delay: 0, source: 'none' };
+
+/** Delay lookup for one moment. Results per station are kept, so searching many trains is cheap. */
+export function delaysNow(live: LiveMap | undefined, tt: Timetable, date: string, now: number): { ofRun: DelayOf; ofLeg(leg: LegRef): Delay } {
+  const own = (id: string): number | null => {
+    const l = live?.[id];
+    return isFresh(l, date, now) && l.delayMin != null && Number.isFinite(l.delayMin) ? Math.max(0, Math.round(l.delayMin)) : null;
+  };
+  const anyLate = !!live && Object.keys(live).some((id) => (own(id) ?? 0) > 0);
+  const tables = new Map<string, Map<Run, Delay>>();
+
+  const table = (line: string, direction: string, from: StationCode): Map<Run, Delay> => {
+    const key = `${line}|${direction}|${from}`;
+    let t = tables.get(key);
+    if (t) return t;
+    t = new Map();
+    const list = runsOf(tt, date).filter((r) => r.trip.line === line && r.trip.direction === direction && stopAt(r, from))
+      .map((r) => ({ r, sched: stopAt(r, from)!.dep })).sort((a, b) => a.sched - b.sched);
+    const late: { sched: number; eff: number; root: string }[] = [];
+    for (const { r, sched } of list) {
+      const o = own(r.trip.id);
+      let d: Delay = o == null ? NONE : { delay: o, source: 'live' };
+      for (const l of late) {
+        if (l.sched >= sched || sched - l.sched > BEHIND_WINDOW) continue;
+        const min = l.eff + BEHIND_GAP - sched;
+        if (min > d.delay) d = { delay: min, source: 'behind', behind: l.root };
+      }
+      if (d.delay > 0) late.push({ sched, eff: sched + d.delay, root: d.behind ?? r.trip.id });
+      t.set(r, d);
+    }
+    tables.set(key, t);
+    return t;
+  };
+
+  const ofRun: DelayOf = (run, from) => {
+    if (!live) return NONE;
+    if (anyLate) return table(run.trip.line, run.trip.direction, from).get(run) ?? NONE;
+    const o = own(run.trip.id);
+    return o == null ? NONE : { delay: o, source: 'live' };
+  };
+  return {
+    ofRun,
+    ofLeg(leg) {
+      const run = findRun(tt, date, leg.tripId, leg.from, leg.dep);
+      if (run) return ofRun(run, leg.from);
+      const o = own(leg.tripId);
+      return o == null ? NONE : { delay: o, source: 'live' };
+    },
+  };
+}
+
+export function effectiveDelay(leg: LegRef, live: LiveMap | undefined, tt: Timetable, date: string, now: number): Delay {
+  return { ...delaysNow(live, tt, date, now).ofLeg(leg) };
+}

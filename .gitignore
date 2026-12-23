@@ -1,0 +1,13 @@
+node_modules/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/www/
+android/local.properties
+web/test-results/
+web/playwright-report/
+out/
+test-apks/
+*.p12
+*.jks
+docs/

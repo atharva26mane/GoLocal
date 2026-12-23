@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GoLocal</string>
+    <string name="widget_name">Schedule on or off</string>
+    <string name="widget_about">Turn today\'s train schedule and its alerts on or off</string>
+    <!-- Only for the preview in the list of widgets. The real words come from the app. -->
+    <string name="widget_sample_title">Schedule on</string>
+    <string name="widget_sample_sub">Wednesday</string>
+</resources>

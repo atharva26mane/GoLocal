@@ -1,0 +1,156 @@
+name: build
+
+# Builds the app, tests it on an emulator, and puts everything (APK, logs, test results, screenshots, live answers) on
+# the branch "build-output" as one commit. Read it with: git fetch origin build-output
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+env:
+  GOLOCAL_OUT: ${{ github.workspace }}/out
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      test-apks: ${{ steps.collect.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      # ---- web part ----
+      - name: Install web packages
+        run: bash tools/ci/run.sh web-install npm --prefix web ci
+      - name: Newest timetable for the first start (may fail)
+        run: bash tools/ci/run.sh --soft fetch-timetable node --experimental-strip-types tools/fetch-timetable.mjs
+      - name: Live answers for 8 trains (may fail)
+        run: bash tools/ci/run.sh --soft live-check node --experimental-strip-types tools/live-check.mjs 8
+      # A failed test does not stop the build here, so one run shows all problems. The last step makes the run red.
+      - name: Core tests
+        continue-on-error: true
+        run: bash tools/ci/run.sh core-tests npm --prefix web test
+      - name: Web build
+        run: bash tools/ci/run.sh web-build npm --prefix web run build
+
+      # ---- Android ----
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: 8.14.3
+      - name: Android SDK 35
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          bash tools/ci/run.sh android-sdk "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0" "platform-tools"
+
+      # The key that signs the app, see android/app/build.gradle.kts. The cache is saved at once, not at the end:
+      # otherwise a failed first run would lose the key.
+      - name: Signing key from the cache
+        id: key
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.golocal-signing
+          key: golocal-signing-key-v1
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.GOLOCAL_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.GOLOCAL_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GOLOCAL_KEY_ALIAS }}
+        run: bash tools/ci/run.sh signing-key bash tools/ci/signing-key.sh
+      - name: Is there a new key to keep?
+        id: newkey
+        run: |
+          if [ "${{ steps.key.outputs.cache-hit }}" != "true" ] && [ -f "$HOME/.golocal-signing/golocal.p12" ]; then echo "save=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Keep the new signing key
+        if: steps.newkey.outputs.save == 'yes'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.golocal-signing
+          key: golocal-signing-key-v1
+
+      - name: Kotlin tests
+        continue-on-error: true
+        run: bash tools/ci/run.sh kotlin-tests gradle -p android --stacktrace testDebugUnitTest
+      - name: Build the app
+        run: bash tools/ci/run.sh apk gradle -p android --stacktrace assembleRelease assembleDebug assembleDebugAndroidTest
+
+      # ---- results ----
+      - name: Collect
+        id: collect
+        if: always()
+        run: bash tools/ci/collect.sh
+      - name: Publish
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          KEYSTORE_PASSWORD: ${{ secrets.GOLOCAL_KEYSTORE_PASSWORD }}
+        run: bash tools/ci/publish.sh "BUILT, the emulator test is not finished yet"
+      - name: Hand over to the emulator job
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build
+          retention-days: 5
+          include-hidden-files: true
+          path: |
+            out
+            test-apks
+      - name: Red when a step failed
+        if: always()
+        run: |
+          cat out/STATUS.txt
+          ! head -1 out/STATUS.txt | grep -q FAILED
+
+  emulator:
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.test-apks == 'yes' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+          path: .
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -timezone Asia/Kolkata
+          disable-animations: true
+          script: bash tools/ci/emulator.sh
+      - name: Say so when the emulator did not even start
+        if: always()
+        run: grep -q "emulator-tests" out/summary.txt || echo "FAILED emulator did not start, see the run on GitHub" >> out/summary.txt
+      - name: Publish
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash tools/ci/publish.sh "OK"

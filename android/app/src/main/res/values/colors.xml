@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same colours as LIGHT in docs/screens/gen.py -->
+<resources>
+    <color name="brand">#0B5F5C</color>
+    <color name="paper">#EDF3F2</color>
+    <color name="accent">#0B5F5C</color>
+    <!-- Launcher icon: background behind drawable/ic_launcher_foreground.xml -->
+    <color name="icon_background">#0B5F5C</color>
+
+    <color name="widget_on">#0B5F5C</color>
+    <color name="widget_on_title">#FFFFFF</color>
+    <color name="widget_on_sub">#CFE7E4</color>
+    <color name="widget_on_track">#FFFFFF</color>
+    <color name="widget_on_thumb">#0B5F5C</color>
+
+    <color name="widget_off">#FFFFFF</color>
+    <color name="widget_off_title">#10201F</color>
+    <color name="widget_off_sub">#4D5F5D</color>
+    <color name="widget_off_track">#8FA19F</color>
+    <color name="widget_off_thumb">#FFFFFF</color>
+</resources>

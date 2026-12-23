@@ -1,0 +1,121 @@
+/** The list of steps on the main screen, and where he is in it (rule 16). */
+import type { LiveMap, Option, Session, Settings, Step, StepId, Timetable } from './types.ts';
+import type { Evaluation, Phase, RideStop } from './params.ts';
+import { matchStation, sameStation, stationName } from './stations.ts';
+import { DAY, fmt, wrapNow } from './time.ts';
+
+const HOME_BASE = { office: 'KLMG', home: 'DIGH' } as const;
+
+/** When he leaves home (or office). Null when the plan starts at a station: after a missed train or a new choice on the way. */
+export function leaveTime(s: Session, o: Option, settings: Settings): number | null {
+  if (s.missedLegs?.length || o.legs[0]!.from !== HOME_BASE[s.dir]) return null;
+  if (s.dir === 'home') return s.startedAt;
+  // still at home when the plan was made: the alert time follows the train
+  return s.chosenAt == null || s.chosenAt < s.startedAt ? o.legs[0]!.dep - settings.leaveLeadMin : s.startedAt;
+}
+
+/** A train is still "to board" during its departure minute, so 7:23 turns into "on the train" at 7:24. */
+export function phase(session: Session, evaluation: Evaluation, now: number, settings: Settings): Phase {
+  if (session.done) return 'done';
+  const o = session.option, legs = evaluation.legs;
+  if (!o || !legs.length) return 'before';
+  const t = wrapNow(now, o.legs[0]!.dep), first = legs[0]!, last = legs[legs.length - 1]!;
+  const leave = leaveTime(session, o, settings);
+  if (leave != null && session.dir === 'office' && t <= Math.min(leave, first.dep - 1)) return 'before';
+  if (t <= first.dep) return 'board1';
+  if (legs.length > 1) {
+    if (t < first.arr) return 'ride1';
+    if (t <= last.dep) return 'change';
+  }
+  if (t < last.arr) return 'ride2';
+  return t < evaluation.reachPlace ? 'walk' : 'done';
+}
+
+const late = (d: number) => (d > 0 ? `${d} min late` : undefined);
+
+export function stepsFor(session: Session, evaluation: Evaluation, now: number, settings: Settings): Step[] {
+  const o = session.option;
+  if (!o || !o.legs.length) return [];
+  const steps: Step[] = [], legs = evaluation.legs, home = session.dir === 'home';
+  const p = phase(session, evaluation, now, settings);
+  const past = (...ps: Phase[]) => !ps.includes(p);
+  const add = (key: string, id: StepId, legIndex: number | null, sched: number, delay: number, title: string, extra: Partial<Step> = {}) => {
+    const step: Step = { key, id, legIndex, time: sched + delay, sched, delay, title, state: 'next' };
+    if (extra.sub) step.sub = extra.sub;
+    if (extra.right) step.right = extra.right;
+    if (extra.end) step.end = true;
+    steps.push(step);
+  };
+
+  const missed = session.missedLegs?.[session.missedLegs.length - 1], leave = leaveTime(session, o, settings);
+  if (missed) add('missed', 'leave', null, missed.dep, 0, 'Missed');
+  else if (leave != null) add('leave', 'leave', null, leave, 0, home ? 'Left office' : past('before') ? 'Left home' : 'Leave home');
+  else add('leave', 'leave', null, Math.min(session.chosenAt ?? session.startedAt, o.legs[0]!.dep), 0, `At ${stationName(o.legs[0]!.from)}`);
+
+  o.legs.forEach((l, i) => {
+    const e = legs[i]!, lastLeg = i === o.legs.length - 1;
+    // His stop on short trains, the name on the indicator for the long one.
+    const towards = lastLeg ? l.terminus ?? (home ? 'PNVL' : 'TNA') : l.to;
+    const sub = [
+      l.startsHere && lastLeg ? 'Starts here, seat chance' : lastLeg ? 'May have to stand' : '',
+      l.mayNotRun ? 'May not run every day' : '',
+    ].filter(Boolean).join('. ');
+    add(`board-${i}`, 'board', i, l.dep, e.delay, `Train to ${stationName(towards)}`, { sub, right: late(e.delay) });
+    if (lastLeg) {
+      add('getdown', 'getdown', i, l.arr, e.delay, `Get down at ${stationName(l.to)}`);
+      return;
+    }
+    const next = legs[i + 1]!, gap = next.dep - e.arr;
+    const reached = past('before', 'board1', 'ride1');
+    add(`reach-${i}`, 'reach', i, l.arr, e.delay, `${reached ? 'Reached' : 'Reach'} ${stationName(l.to)}`, {
+      sub: gap < settings.changeMin ? `You would miss the ${fmt(o.legs[i + 1]!.dep)}` : gap >= 10 ? `${gap} min to change calmly` : `${gap} min to change`,
+    });
+  });
+
+  const d = evaluation.reachPlace - o.reachPlace, diff = settings.officeBy - evaluation.reachPlace;
+  add('place', 'place', null, o.reachPlace, d, home ? 'Home' : 'Office', {
+    end: true, right: home ? undefined : diff > 0 ? `${diff} min early` : diff < 0 ? `${-diff} min late` : 'On time',
+  });
+
+  const nowKey = ({ before: 'leave', board1: 'board-0', ride1: 'reach-0', change: 'board-1', ride2: 'getdown', walk: 'place', done: '' } as const)[p];
+  const at = p === 'done' ? steps.length : steps.findIndex((x) => x.key === nowKey);
+  steps.forEach((x, i) => { x.state = i < at ? 'done' : i === at ? 'now' : 'next'; });
+  // A report about a train he has left already can still grow. What is behind him was never later than what came next.
+  for (let i = at - 2; i >= 0; i--) steps[i]!.time = Math.min(steps[i]!.time, steps[i + 1]!.time);
+  return steps;
+}
+
+/** Stations of the train he is on now, from where he got in to where he gets down. */
+export function rideStops(option: Option, evaluation: Evaluation, tt: Timetable, live: LiveMap | undefined, now: number): RideStop[] {
+  if (!option.legs.length) return [];
+  const t = wrapNow(now, option.legs[0]!.dep);
+  const i = option.legs.length > 1 && t < evaluation.legs[0]!.arr ? 0 : option.legs.length - 1;
+  const leg = option.legs[i]!, { delay, source } = evaluation.legs[i]!;
+
+  // The whole run, moved to the day of the plan (matters only around midnight).
+  let run: { code: string; time: number }[] = [], off = Infinity;
+  for (const trip of tt.trips) if (trip.id === leg.tripId) {
+    const from = trip.stops.find((s) => s[0] === leg.from);
+    if (!from) continue;
+    const shift = Math.round((leg.dep - from[1]) / DAY) * DAY, diff = Math.abs(from[1] + shift - leg.dep);
+    if (diff < off) { off = diff; run = trip.stops.map((s) => ({ code: s[0], time: s[1] + shift })); }
+  }
+  let a = run.findIndex((s) => s.code === leg.from), b = run.findIndex((s, k) => k > a && s.code === leg.to);
+  if (a < 0 || b < 0) { run = [{ code: leg.from, time: leg.dep }, { code: leg.to, time: leg.arr }]; a = 0; b = 1; }
+
+  const l = source === 'live' ? live?.[leg.tripId] : undefined;
+  const seen = l?.ok && l.lastStop ? run.findIndex((s) => sameStation(s.code, l.lastStop!)) : -1;
+  let at: number;
+  if (seen >= 0) {
+    const arriving = /^\s*arriving/i.test(l!.status ?? '') && sameStation(matchStation(l!.status) ?? '', l!.lastStop!);
+    at = l!.positionKind === 'at-station' || arriving ? seen : seen + 1;
+  } else {
+    at = run.findIndex((s, k) => k >= a && s.time + delay >= t);
+    if (at < 0) at = run.length;
+  }
+  at = Math.max(at, a); // not here yet: the first station is next
+  return run.slice(a, b + 1).map((s, k) => {
+    const x = a + k, d = seen >= 0 && x < seen ? 0 : delay; // the delay of today is only known from the last station on
+    return { code: s.code, name: stationName(s.code), time: s.time + d, delay: d, state: x < at ? 'done' : x === at ? 'now' : 'next' };
+  });
+}

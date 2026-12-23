@@ -1,0 +1,8 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.jks
+*.keystore
+# Made by "npm run build" in web/
+app/src/main/assets/www/

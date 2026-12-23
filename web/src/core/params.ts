@@ -1,0 +1,54 @@
+/** Argument and result shapes of the core functions. */
+import type { LiveMap, Option, Session, Settings, StationCode, Timetable } from './types.ts';
+
+/** Everything a session reducer needs to know. `now` = minutes after midnight of `date`. */
+export interface Ctx { tt: Timetable; date: string; now: number; settings: Settings; live?: LiveMap }
+
+export interface MorningArgs {
+  tt: Timetable; date: string;
+  /** NEU is accepted too: he is at Nerul and missed the train that starts there */
+  from: 'KLMG' | 'PNVL' | 'NEU';
+  /** first minute he can stand on the platform of `from` */
+  at: number;
+  settings: Settings; live?: LiveMap;
+  /** the current minute, only used to judge how old the live data is (default: at) */
+  now?: number;
+  /** trip ids that must not be used */
+  exclude?: string[];
+}
+export interface EveningArgs {
+  tt: Timetable; date: string;
+  /** minute he walks out of office. He can take trains from leftAt + digToOfficeMin + 3 */
+  leftAt: number;
+  settings: Settings; live?: LiveMap; now?: number; exclude?: string[];
+  /** default DIGH. TNA: he is already at Thane, only trains that start there */
+  from?: 'DIGH' | 'TNA';
+  /** first minute he can stand on the platform, instead of the one computed from leftAt */
+  at?: number;
+}
+export interface EveningResult {
+  seat: Option | null; direct: Option | null;
+  /** later or other ways, by departure (for "If you miss it") */
+  more: Option[];
+  /** trains from Digha Gaon that end before Khandeshwar. terminus is a station code: use stationName() */
+  endsEarly: { tripId: string; dep: number; terminus: StationCode }[];
+}
+export interface SeatTrainHome { tripId: string; depThane: number; depDigha: number; atKhandeshwar: number }
+export type DelaySource = 'live' | 'behind' | 'none';
+export interface Delay { delay: number; source: DelaySource; behind?: string }
+export interface EvalLeg { dep: number; arr: number; delay: number; source: DelaySource; behind?: string }
+export interface Evaluation {
+  /** times with the delay added */
+  legs: EvalLeg[];
+  /** a change does not hold any more */
+  broken: boolean;
+  /** index of the leg he would miss */
+  brokenAt?: number;
+  reachStation: number; reachPlace: number; lateMin: number;
+}
+export type Phase = 'before' | 'board1' | 'ride1' | 'change' | 'ride2' | 'walk' | 'done';
+export interface RideStop { code: StationCode; name: string; time: number; state: 'done' | 'now' | 'next'; delay: number }
+export interface TripChange { tripId: string; from: StationCode; oldDep: number; newDep: number | null }
+export interface RunningTrain { tripId: string; line: string; from: StationCode; to: StationCode; dep: number }
+export type SeatAnswer = Session['seat'];
+export type SameTrainAnswer = Session['sameTrain'];

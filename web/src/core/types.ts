@@ -1,0 +1,106 @@
+/** Shared contract. Core, UI and Android all agree on these shapes. */
+export type StationCode = 'PNVL'|'KLMG'|'MANR'|'KHAG'|'BEPR'|'SWDV'|'NEU'|'JNJ'|'TAPG'|'KPHN'|'GNSL'|'RABE'|'AIRL'|'DIGH'|'TNA'|string;
+/** [station, minutes after midnight, arrival or null, platform or null, door side or null] - exactly as m-indicator.online/data/trains.json */
+export type Stop = [StationCode, number, (number|null)?, (number|null)?, ('LEFT'|'RIGHT'|null)?];
+export interface Trip {
+  id: string; line: string; type: string; direction: 'up'|'down';
+  stops: Stop[]; days: number[] /* 0 = Sunday */; note?: string;
+  /** seed only: we don't know the whole run, so first/last stop is NOT the origin/terminus */
+  partial?: boolean;
+}
+export interface Timetable { v: 1; source: 'seed'|'web'; fetchedAt: string; etag?: string; trips: Trip[] }
+
+export type Dir = 'office'|'home';
+export type ThemePref = 'light'|'dark'|'phone';
+export interface Settings {
+  theme: ThemePref;
+  /** minutes before the first train that the leave-home alert rings. 13 => 7:10 for the 7:23 */
+  leaveLeadMin: number;
+  lateAlertMin: 5|10;
+  officeBy: number;        // 540 = 9:00
+  digToOfficeMin: number;  // 10
+  homeWalkMin: number;     // 5
+  changeMin: number;       // 5
+  seatExtraMaxMin: number; // 20 (morning)
+  alerts: boolean; vibrate: boolean;
+  officePlace: string;     // text for Google Maps
+}
+export interface TodayOverride { date: string /* YYYY-MM-DD local */; mode: 'on'|'off' }
+
+export type LegStatus = 'live'|'timetable';
+export interface Leg {
+  tripId: string; line: string; from: StationCode; to: StationCode;
+  dep: number; arr: number;                 // timetable minutes
+  pfDep: number|null; pfArr: number|null;
+  startsHere: boolean;                      // train begins its run at `from`
+  origin: StationCode|null; terminus: StationCode|null; // null when partial
+  tip?: string;                             // e.g. ladies coaches
+  mayNotRun?: boolean;
+}
+export type OptionKind = 'seat'|'direct'|'nerul';
+export interface Option {
+  id: string; dir: Dir; kind: OptionKind; legs: Leg[];
+  changes: number; changeMins: number[];     // minutes between legs
+  reachStation: number;                      // Digha Gaon (office) or Khandeshwar (home), timetable
+  reachPlace: number;                        // office or home
+  lateMin: number;                           // office: minutes past officeBy (0 when on time)
+  /** office/home time with today's delays, only set when the option was computed with live data */
+  expected?: number;
+}
+/** Live state of one train */
+export interface LiveTrain {
+  tripId: string; ok: boolean;
+  reason?: 'no-report'|'not-available'|'stale'|'offline'|'error'|'blocked';
+  status?: string;          // "At KHARGHAR"
+  lastStop?: StationCode|null; positionKind?: string;
+  delayMin?: number;        // >= 0
+  updatedAt?: number;       // epoch ms from provider
+  fetchedAt: number;        // epoch ms
+  http?: number;            // HTTP status, so 429 can be told apart from other errors
+}
+export type LiveMap = Record<string, LiveTrain|undefined>;
+
+export type StepId = 'leave'|'board'|'reach'|'getdown'|'place';
+export interface Step {
+  key: string; id: StepId; legIndex: number|null;
+  time: number;             // expected (timetable + delay)
+  sched: number; delay: number;
+  title: string; sub?: string; right?: string;
+  state: 'done'|'now'|'next'; end?: boolean;
+}
+export interface Session {
+  date: string; dir: Dir;
+  option: Option|null;           // null while he is choosing
+  missed: string[];              // trip ids he missed or that are gone
+  startedAt: number;             // minutes, when the plan began (evening: when he tapped)
+  seat: 'seat'|'standing'|null;
+  sameTrain: 'same'|'changed'|null;
+  needChoice: 'missed'|'late'|'gone'|null;
+  done: boolean;
+  /** station where he is while choosing (option null), e.g. PNVL after missing the 7:43 */
+  from?: StationCode;
+  /** minutes he still has to walk to that station: he is at home and has not picked his first train yet */
+  walk?: number;
+  /** the trains behind `missed`, so the steps can show "7:23 Missed" */
+  missedLegs?: { tripId: string; dep: number; from: StationCode }[];
+  /** option id he decided to keep although the connection looks broken */
+  keep?: string;
+  /** minute when the current option was chosen */
+  chosenAt?: number;
+  /** last delay seen per train, so the trip record is right after the live report is gone */
+  delays?: Record<string, number>;
+}
+export interface TripRecord {
+  id: string; date: string; dir: Dir; kind: OptionKind;
+  trains: { tripId: string; dep: number; from: StationCode }[];
+  mainDep: number; mainFrom: StationCode;    // the long train
+  reachedAt: number; delayMin: number;
+  seat: 'seat'|'standing'|null; sameTrain: 'same'|'changed'|null;
+}
+/** What Android needs to alert while the app is closed */
+export interface WatchPlan {
+  v: 1; dir: Dir; date: string|null;  // null = every day the schedule is on (morning routine)
+  legs: { tripId: string; line: string; from: StationCode; to: StationCode; dep: number; arr: number }[];
+  changeMin: number; lateAlertMin: number; leaveLeadMin: number; alerts: boolean; vibrate: boolean;
+  walkEndMin: number; endName: string; // "office" | "home"
+}
