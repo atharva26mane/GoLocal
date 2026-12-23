@@ -38,7 +38,7 @@ export function LiveCheck() {
     setPicked(five);
     for (const t of five) {
       const r = await ask(t);
-      if (!alive.current || r.reason === 'blocked' || r.reason === 'offline') break; // no point in asking more
+      if (!alive.current || r.reason === 'blocked' || r.reason === 'offline' || r.http === 429) break; // no point in asking more
     }
   };
   const row = (t: RunningTrain) => {

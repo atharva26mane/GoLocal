@@ -11,6 +11,8 @@ export { expect };
 export interface Live { [tripId: string]: { delay: number; at?: string; next?: string; kind?: 'at-station' | 'after-station' } | 'none' | 'old' }
 export interface Setup {
   live?: Live; offline?: boolean; http?: number; storage?: Record<string, unknown>; perms?: Record<string, boolean>; dark?: boolean;
+  /** Taps count with their real speed. Without it every tap of a test is a calm one, however fast the machine is. */
+  fast?: boolean;
 }
 /** Wednesday 23 Dec 2026, 7:17 -> at('7:17'). Evening with 24 hours: at('18:00') */
 export const at = (hm: string, date = '2026-12-23') => new Date(`${date}T${hm.padStart(5, '0')}:00+05:30`);
@@ -27,6 +29,8 @@ export async function open(page: Page, hm: string, o: Setup = {}, date?: string)
     }
     const saved = sessionStorage.getItem('live');
     w.__live = saved ? JSON.parse(saved) : cfg.live ?? {};
+    let taps = 0;
+    if (!cfg.fast) window.addEventListener('click', (e) => Object.defineProperty(e, 'timeStamp', { value: ++taps * 1000 }), true);
     w.__offline = !!cfg.offline; w.__http = cfg.http ?? 200;
     w.__mock = {
       log: [], permissions: { notifications: true, exactAlarms: true, battery: true, ...cfg.perms },
@@ -41,7 +45,7 @@ export async function open(page: Page, hm: string, o: Setup = {}, date?: string)
           trains: [{ id, line: 'x', lastStop: x.at ?? null, status: x.at ? (x.next ? `Between ${x.at} - ${x.next}` : `At ${x.at}`) : null, delayMinutes: x.delay, positionKind: kind, nextStop: null, nextArrival: null }] }) };
       },
     };
-  }, { live: o.live, offline: o.offline, http: o.http, storage: o.storage, perms: o.perms });
+  }, { live: o.live, offline: o.offline, http: o.http, storage: o.storage, perms: o.perms, fast: o.fast });
   await page.goto('/');
   await expect(page.locator('.screen')).toBeVisible();
 }

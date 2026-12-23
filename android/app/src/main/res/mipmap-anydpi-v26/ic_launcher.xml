@@ -1,15 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  TEMPORARY ICON. To put the chosen logo in, change only these places:
-    1. foreground: save the logo as res/drawable-nodpi/ic_launcher_art.png (432 x 432, transparent, the logo inside the
-       middle 264 x 264) and point <foreground> to @drawable/ic_launcher_art
-    2. background: the colour icon_background in res/values/colors.xml
-    3. monochrome (themed icons, one colour): drawable/ic_launcher_monochrome.xml
-  The splash screen and the app list use this icon by themselves. The small white notification icon is
-  drawable/ic_stat_train.xml.
--->
+<!-- His logo: drawable-nodpi/ic_launcher_art.png (full size, drawing inside the safe middle), the same colour behind it
+     (icon_background), and one-colour art for themed icons. The small notification icon is drawable/ic_stat_train.xml. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/icon_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+    <foreground android:drawable="@drawable/ic_launcher_art" />
+    <monochrome android:drawable="@drawable/ic_launcher_art_mono" />
 </adaptive-icon>

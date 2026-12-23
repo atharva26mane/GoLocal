@@ -18,25 +18,23 @@ class NetTest {
     private val server = ServerSocket(0, 20, InetAddress.getByName("127.0.0.1"))
     private val base = "http://127.0.0.1:${server.localPort}"
 
-    init {
-        thread(isDaemon = true) {
-            while (!server.isClosed) {
-                val socket = try {
-                    server.accept()
-                } catch (e: java.io.IOException) {
-                    break
-                }
-                thread(isDaemon = true) {
-                    socket.use { s ->
-                        val lines = ArrayList<String>()
-                        val input = s.getInputStream().bufferedReader()
-                        while (true) lines.add(input.readLine()?.takeIf { it.isNotEmpty() } ?: break)
-                        if (lines.isNotEmpty()) {
-                            asked.addAll(lines)
-                            s.getOutputStream().let { out ->
-                                answer(lines[0].split(" ")[1], out)
-                                out.flush()
-                            }
+    private val waiter = thread(isDaemon = true) {
+        while (!server.isClosed) {
+            val socket = try {
+                server.accept()
+            } catch (e: java.io.IOException) {
+                break
+            }
+            thread(isDaemon = true) {
+                socket.use { s ->
+                    val lines = ArrayList<String>()
+                    val input = s.getInputStream().bufferedReader()
+                    while (true) lines.add(input.readLine()?.takeIf { it.isNotEmpty() } ?: break)
+                    if (lines.isNotEmpty()) {
+                        asked.addAll(lines)
+                        s.getOutputStream().let { out ->
+                            answer(lines[0].split(" ")[1], out)
+                            out.flush()
                         }
                     }
                 }
@@ -122,6 +120,8 @@ class NetTest {
         assertEquals(0, http.text("$base/slow", 500).status)
         assertTrue((System.nanoTime() - start) / 1_000_000 < 2500)
         server.close()
+        // The waiting accept() may still take one more connection until its thread has seen the close.
+        waiter.join(3000)
         assertEquals(0, http.text("$base/plain", 1000).status)
     }
 }

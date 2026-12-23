@@ -20,22 +20,27 @@ function targetsOf(s: State): Target[] {
 }
 
 const sessionKey = (s: State) => (s.session ? `${s.session.date}|${s.session.dir}|${s.session.startedAt}` : '');
+const idsOf = (t: Target[]) => t.map((x) => x.tripId).join();
 let timer: ReturnType<typeof setTimeout> | undefined;
-let busy = false, refused = '', wanted = '';
+/** `wanted`: the trains of the last round. `notBefore`: the site asked for a break (429). */
+let busy = false, refused = '', wanted = '', notBefore = 0;
 
 async function round() {
   clearTimeout(timer);
   const s = getState();
   if (busy || s.test || document.hidden || refused === sessionKey(s)) return;
   const all = targetsOf(s);
-  wanted = all.map((t) => t.tripId).join();
+  wanted = idsOf(all);
   if (!all.length) return;
-  const now = Date.now(), due = all.filter((t) => now - (s.live[t.tripId]?.fetchedAt ?? 0) > 25000);
+  const now = Date.now();
+  if (now < notBefore) { timer = setTimeout(() => void round(), notBefore - now); return; }
+  const due = all.filter((t) => now - (s.live[t.tripId]?.fetchedAt ?? 0) > 25000);
   let wait: number | null = 60000;
   if (due.length) {
     busy = true;
-    const got = await Promise.all(due.map(askLive));
-    busy = false;
+    let got: LiveTrain[];
+    try { got = await Promise.all(due.map(askLive)); } finally { busy = false; }
+    if (got.some((g) => g.http === 429)) notBefore = Date.now() + 120000;
     if (getState().test) return;
     wait = nextPollMs(got);
     const live = { ...getState().live };
@@ -45,7 +50,7 @@ async function round() {
       live[g.tripId] = !g.ok && old?.ok ? { ...old, fetchedAt: g.fetchedAt } : g;
     }
     if (wait === null) refused = sessionKey(getState());
-    commit({ live });
+    commit({ live }); // has he picked another train meanwhile? Then onCommit asks for that one at once
   }
   clearTimeout(timer);
   if (wait !== null) timer = setTimeout(() => void round(), wait);
@@ -54,7 +59,7 @@ async function round() {
 export const pollNow = () => void round();
 
 /* ---------- test mode: a pretended live report, no internet ---------- */
-let simKey = '', lateId = '';
+let simKey = '', lateId = '', simRun = 0;
 export function pretend(tt: Timetable, t: Target, delay: number, now: number, ms: number): LiveTrain {
   const out: LiveTrain = { tripId: t.tripId, ok: true, delayMin: delay, updatedAt: ms - 60000, fetchedAt: ms };
   const stops = tt.trips.find((x) => x.id === t.tripId)?.stops ?? [];
@@ -65,7 +70,8 @@ export function pretend(tt: Timetable, t: Target, delay: number, now: number, ms
   return { ...out, lastStop: here[0], positionKind: at ? 'at-station' : 'after-station', status: at ? `At ${here[0]}` : `Between ${here[0]} - ${next[0]}` };
 }
 function simulate(s: State) {
-  if (!s.test) { simKey = ''; lateId = ''; return; }
+  if (!s.test) return;
+  if (s.test.run !== simRun) { simRun = s.test.run ?? 0; simKey = ''; lateId = ''; }
   const all = targetsOf(s);
   if (!lateId && s.test.late && s.session?.option) lateId = s.session.option.legs[0]!.tripId;
   if (!s.test.late) lateId = '';
@@ -80,9 +86,9 @@ function simulate(s: State) {
 export function startLive() {
   onCommit((s, prev) => {
     if (s.test) { clearTimeout(timer); simulate(s); return; }
-    if (prev.test) { simKey = ''; lateId = ''; }
-    const want = targetsOf(s).map((t) => t.tripId).join();
-    if (want && want !== wanted) { wanted = want; pollNow(); }
+    // Round() remembers what it asked for. While one is still running this stays different, so nothing is forgotten.
+    const want = idsOf(targetsOf(s));
+    if (want && (want !== wanted || prev.test)) pollNow();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else pollNow(); });
   pollNow();

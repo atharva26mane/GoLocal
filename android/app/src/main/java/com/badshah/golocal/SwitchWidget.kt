@@ -8,10 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.RemoteViews
+import com.badshah.golocal.logic.SavedTrip
 import com.badshah.golocal.logic.TodayOverride
 import com.badshah.golocal.logic.WidgetText
 import com.badshah.golocal.logic.isScheduleOn
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** Today's schedule on or off. Used by the widget and by the switch in the app. */
 internal object Today {
@@ -33,8 +35,11 @@ internal object Today {
     /** The switch on the widget. */
     @Synchronized
     fun toggle(context: Context) {
-        val today = LocalDate.now()
+        val now = LocalDateTime.now()
+        val today = now.toLocalDate()
         val on = !isScheduleOn(today, current(context))
+        val store = Phone.store(context)
+        SavedTrip.switched(store.get(SavedTrip.KEY), today, now.hour * 60 + now.minute, on)?.let { store.set(SavedTrip.KEY, it) }
         // Like in the app: nothing is stored when it is what the day does by itself.
         val json = if (isScheduleOn(today, null) == on) "" else TodayOverride(today, on).toJson()
         write(context, json)

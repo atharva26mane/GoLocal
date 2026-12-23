@@ -1,4 +1,4 @@
-import { Component, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Component, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { save } from '../bridge.ts';
 import { stationName } from '../core/index.ts';
 import { cancelTrip, closeSheet, goBack, goTab, missed, stillAtStart, undo } from '../state/actions.ts';
@@ -9,6 +9,7 @@ import { Platforms } from './Platforms.tsx';
 import { Changes, NumberSheet, PlaceSheet, Settings, WidgetSheet } from './Settings.tsx';
 import { TestBar, TestTime } from './TestTime.tsx';
 import { Today, viewOf } from './Today.tsx';
+import { calmTaps } from './taps.ts';
 import { Trips, TripSheet } from './Trips.tsx';
 import { mainLeg } from './text.ts';
 
@@ -23,7 +24,7 @@ export class Safe extends Component<{ children: ReactNode }, { broken: boolean }
     return (
       <div className="app"><main className="scroll"><div className="head"><div className="brand">GoLocal</div></div>
         <section className="offcard"><h1>Something went wrong</h1><p>Your trips and settings are safe. Today’s plan starts again.</p>
-          <button type="button" className="btn solid" onClick={() => { save('session', null); location.reload(); }}>Start again</button></section>
+          <button type="button" className="btn solid" onClick={() => { try { save('session', null); } catch (e) { console.error(e); } location.reload(); }}>Start again</button></section>
       </main></div>
     );
   }
@@ -34,6 +35,7 @@ export function App() {
   const screen = page ? page.name : s.tab === 'today' ? view : s.tab;
   const box = useRef<HTMLElement>(null);
   useLayoutEffect(() => { box.current!.scrollTop = 0; }, [screen]);
+  useEffect(calmTaps, []);
   return (
     <div className="app">
       <TestBar />

@@ -1,7 +1,7 @@
 /** He has to pick: the train is late, he missed it, or nothing reaches the office in time. */
 import { choicesFor, effectiveDelay, evaluate, fmt, mapsUrl, runsOn, stationName, type Option } from '../core/index.ts';
 import { native } from '../bridge.ts';
-import { keepPlan, take } from '../state/actions.ts';
+import { cancelTrip, keepPlan, take } from '../state/actions.ts';
 import { choicesOf, ctxOf, tripOf, useApp, type State } from '../state/store.ts';
 import { Card, cx } from './kit.tsx';
 import { OptionCard, WayLine } from './parts.tsx';
@@ -55,6 +55,7 @@ export function Choose() {
       {rows.length > 0 && <Card gap="t12" title="Next choice">{rows.map((o) => <WayLine key={o.id} o={o} settings={settings} full onTake={take} />)}</Card>}
       {!list.length && <p className="note">No more trains in the timetable for today.</p>}
       {(allLate || (!home && !list.length)) && <CabCard />}
+      {home && !list.length && <button type="button" className="btn plain foot" onClick={cancelTrip}>Stop this trip</button>}
       {lateFirst && <button type="button" className="btn plain foot" onClick={keepPlan}>Stay on the {fmt(lateFirst.legs[0]!.dep)} plan</button>}
     </>
   );

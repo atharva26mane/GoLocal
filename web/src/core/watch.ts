@@ -17,7 +17,7 @@ export function watchPlanFor(session: Session | null, tt: Timetable, date: strin
   const own = session && !session.done && session.option?.legs.length ? session.option : null;
   const quiet = !!session && !own && (!session.done || session.dir === 'office');
   const dated = quiet || (!!own && !(session!.dir === 'office' && sameTrains(own, usual)));
-  const legs = quiet ? [] : (own ?? usual)?.legs ?? [], home = dated && session!.dir === 'home';
+  const legs = quiet ? [] : (dated ? own : usual)?.legs ?? [], home = dated && session!.dir === 'home';
   return {
     v: 1, dir: home ? 'home' : 'office', date: dated ? session!.date : null,
     legs: legs.map(({ tripId, line, from, to, dep, arr }) => ({ tripId, line, from, to, dep, arr })),

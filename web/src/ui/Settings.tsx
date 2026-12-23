@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { fmt, localDate, mapsUrl, stationName, usualPlan, type Settings as Prefs } from '../core/index.ts';
 import { isAndroid, native } from '../bridge.ts';
 import { closeSheet, openPage, openSheet, say, setSetting, updateTimetable } from '../state/actions.ts';
+import { LIMITS } from '../state/saved.ts';
 import { useApp, type SheetName, type State } from '../state/store.ts';
 import { Seg, Sheet, Stepper, Switch, Title } from './kit.tsx';
 import { fullDate, mins, shortDate } from './text.ts';
@@ -86,15 +87,15 @@ export function Settings() {
 }
 
 type Num = 'leaveLeadMin' | 'officeBy' | 'digToOfficeMin' | 'homeWalkMin' | 'changeMin';
-const NUM: Record<Num, { title: string; text: string; min: number; max: number; step: number }> = {
-  leaveLeadMin: { title: 'Leave home', text: 'The alert rings at this time. It moves with your train when the timetable changes.', min: 5, max: 60, step: 1 },
-  officeBy: { title: 'Reach office by', text: 'Trains that reach later are shown as late.', min: 420, max: 720, step: 5 },
-  digToOfficeMin: { title: 'Digha Gaon to office', text: 'Your walk from the station to office, and back in the evening.', min: 1, max: 45, step: 1 },
-  homeWalkMin: { title: 'Khandeshwar to home', text: 'Your walk from the station to home.', min: 1, max: 45, step: 1 },
-  changeMin: { title: 'Time needed to change trains', text: 'A change shorter than this is never shown.', min: 5, max: 20, step: 1 },
+const NUM: Record<Num, { title: string; text: string; step: number }> = {
+  leaveLeadMin: { title: 'Leave home', text: 'The alert rings at this time. It moves with your train when the timetable changes.', step: 1 },
+  officeBy: { title: 'Reach office by', text: 'Trains that reach later are shown as late.', step: 5 },
+  digToOfficeMin: { title: 'Digha Gaon to office', text: 'Your walk from the station to office, and back in the evening.', step: 1 },
+  homeWalkMin: { title: 'Khandeshwar to home', text: 'Your walk from the station to home.', step: 1 },
+  changeMin: { title: 'Time needed to change trains', text: 'A change shorter than this is never shown.', step: 1 },
 };
 export function NumberSheet({ name }: { name: Num }) {
-  const s = useApp((x) => x), v = s.settings[name], d = NUM[name];
+  const s = useApp((x) => x), v = s.settings[name], d = { ...NUM[name], ...LIMITS[name] };
   // Leaving earlier means more minutes before the train, so this one runs the other way.
   const back = name === 'leaveLeadMin' ? -1 : 1, time = name === 'leaveLeadMin' || name === 'officeBy';
   const text = name === 'leaveLeadMin' ? fmt(firstDep(s) - v) : name === 'officeBy' ? fmt(v) : mins(v);

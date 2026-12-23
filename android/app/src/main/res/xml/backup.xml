@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Trips and settings come along to a new phone. Nothing else is worth copying. -->
+<!-- Trips and settings come along to a new phone or a new installation. What belongs to this one installation does not:
+     otherwise the app would think that it has already asked for permission to show alerts, and never ask. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="kv/" />
+        <exclude domain="file" path="kv/asked_notifications.json" />
+        <exclude domain="file" path="kv/alert_state.json" />
+        <exclude domain="file" path="kv/alarms.json" />
+        <exclude domain="file" path="kv/seed_version.json" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="kv/" />
+        <exclude domain="file" path="kv/asked_notifications.json" />
+        <exclude domain="file" path="kv/alert_state.json" />
+        <exclude domain="file" path="kv/alarms.json" />
+        <exclude domain="file" path="kv/seed_version.json" />
     </device-transfer>
 </data-extraction-rules>

@@ -39,32 +39,37 @@ data class Trip(
     }
 
     companion object {
-        /** Null when the record is not usable: wrong shape, or times that are not 0..1800 and going up. */
+        /** Null when the record is not usable: wrong shape, or times that are not 0..1800 and going up. Same rules as readTrip in timetable.ts. */
         fun of(value: Any?): Trip? {
             val o = Json.asMap(value) ?: return null
             val id = idText(o["id"]) ?: return null
             val line = o.text("line") ?: return null
-            val direction = o.text("direction") ?: return null
+            val direction = o.text("direction")?.takeIf { it == "up" || it == "down" } ?: return null
             val stops = ArrayList<Stop>()
-            var last = 0
+            var last = -1
             for (row in o.list("stops") ?: return null) {
                 val r = row as? List<*> ?: return null
-                val code = r.getOrNull(0) as? String ?: return null
+                val code = (r.getOrNull(0) as? String)?.takeIf { it.isNotEmpty() } ?: return null
                 val time = wholeNumber(r.getOrNull(1)) ?: return null
-                if (time < last || time > MAX_TIME) return null
+                if (time <= last || time > MAX_TIME) return null
+                // An arrival that does not fit between the stations around it is dropped, the departure is what counts.
+                val arrival = wholeNumber(r.getOrNull(2))?.takeIf { it <= time && it > last }
+                val side = (r.getOrNull(4) as? String)?.takeIf { it == "LEFT" || it == "RIGHT" }
+                stops.add(Stop(code, time, arrival, platform(r.getOrNull(3)), side))
                 last = time
-                stops.add(
-                    Stop(code, time, wholeNumber(r.getOrNull(2)), wholeNumber(r.getOrNull(3)), r.getOrNull(4) as? String),
-                )
             }
             if (stops.size < 2) return null
-            val days = (o.list("days") ?: return null).map { wholeNumber(it) ?: return null }
-            if (days.any { it !in 0..6 }) return null
+            val days = o.list("days").orEmpty().mapNotNull { wholeNumber(it) }.filter { it in 0..6 }.distinct().sorted()
+            if (days.isEmpty()) return null
             return Trip(
-                id, line, o.text("type") ?: "", direction, stops, days,
-                o.text("note")?.takeIf { it.isNotBlank() }, o.flag("partial") == true,
+                id, line, o.text("type")?.takeIf { it.isNotEmpty() } ?: "Slow", direction, stops, days,
+                o.text("note")?.trim()?.takeIf { it.isNotEmpty() }, o.flag("partial") == true,
             )
         }
+
+        /** 3 or "3". "10A" is not a number: the web part then shows the platforms where the train can come. */
+        private fun platform(value: Any?): Int? =
+            wholeNumber(value) ?: (value as? String)?.takeIf { text -> text.isNotEmpty() && text.all { it in '0'..'9' } }?.toIntOrNull()
 
         fun idText(value: Any?): String? = when (value) {
             is String -> value.takeIf { it.isNotBlank() }
@@ -145,6 +150,9 @@ object TimetableFilter {
     /** Reads the list one train at a time, so the 5 MB file never sits in memory as a whole. */
     fun read(input: Reader, fetchedAt: String, etag: String?): Timetable {
         val kept = ArrayList<Trip>()
+        val numbers = HashMap<String, MutableList<Trip>>()
+        // The same number twice is fine only for different days.
+        fun doubled(trip: Trip) = numbers[trip.id].orEmpty().any { other -> other.days.any { it in trip.days } }
         var ours = 0
         var broken = 0
         try {
@@ -155,16 +163,17 @@ object TimetableFilter {
                     val trip = Trip.of(item)
                     if (trip == null) {
                         broken++
-                    } else if (trip.stops.map { it.code }.filter { it in PLACES }.toSet().size >= 2) {
+                    } else if (trip.stops.count { it.code in PLACES } >= 2 && !doubled(trip)) {
                         kept.add(trip)
+                        numbers.getOrPut(trip.id) { ArrayList() }.add(trip)
                     }
                 }
             }
         } catch (e: JsonException) {
             throw BadTimetable(e.message ?: "Bad JSON")
         }
-        // A few odd records are left out. Many odd records mean that the format changed: keep the old timetable then.
-        if (broken * 20 > ours) throw BadTimetable("$broken of $ours trains could not be read")
+        // Odd records are left out. Many odd records mean that the format changed: keep the old timetable then.
+        if (broken * 4 > ours) throw BadTimetable("$broken of $ours trains could not be read")
         for (need in NEEDS) {
             val count = kept.count { it.goes(need.from, need.to) }
             if (count < need.count) {
@@ -182,7 +191,8 @@ data class TrainChange(val tripId: String, val from: String, val oldDep: Int, va
 
 object TimetableDiff {
     fun of(old: Timetable, new: Timetable, legs: List<WatchLeg>): List<TrainChange> = legs.distinctBy { it.tripId + it.from }.mapNotNull { leg ->
-        val oldDep = old.find(leg.tripId, leg.line, leg.from, leg.to, leg.dep)?.stop(leg.from)?.time ?: leg.dep
+        // Not in the old one either: he was told when it went away. Without this he would hear it again every morning.
+        val oldDep = old.find(leg.tripId, leg.line, leg.from, leg.to, leg.dep)?.stop(leg.from)?.time ?: return@mapNotNull null
         val newDep = new.find(leg.tripId, leg.line, leg.from, leg.to, oldDep)?.stop(leg.from)?.time
         if (newDep == oldDep) null else TrainChange(leg.tripId, leg.from, oldDep, newDep)
     }

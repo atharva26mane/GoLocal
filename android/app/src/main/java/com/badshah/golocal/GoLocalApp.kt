@@ -2,6 +2,7 @@ package com.badshah.golocal
 
 import android.app.Application
 import android.content.Context
+import android.os.UserManager
 import android.util.Log
 import com.badshah.golocal.logic.KvStore
 import com.badshah.golocal.logic.SafeHttp
@@ -15,7 +16,8 @@ class GoLocalApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Notifier.createChannels(this)
-        Phone.seedTimetable(this)
+        // Before the first unlock after a restart the saved files cannot be read. See LockedReceiver.
+        if (Phone.isUnlocked(this)) Phone.seedTimetable(this)
     }
 }
 
@@ -39,6 +41,8 @@ internal object Phone {
     fun store(context: Context): KvStore = files ?: synchronized(this) {
         files ?: KvStore(File(context.applicationContext.filesDir, "kv")).also { files = it }
     }
+
+    fun isUnlocked(context: Context): Boolean = context.getSystemService(UserManager::class.java).isUserUnlocked
 
     /** Runs on another thread. A mistake in there is written to the log and does not close the app. */
     fun inBackground(work: () -> Unit) {

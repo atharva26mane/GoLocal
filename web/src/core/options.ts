@@ -136,8 +136,19 @@ function dropLongWaits(list: Option[], calm = true, max = 20): Option[] {
   return list.filter((o) => !list.some((x) => lastId(x) === lastId(o) && firstDep(x) > firstDep(o) && ((calm && wait(o) > 15 && wait(x) >= 10) || wait(o) > max)));
 }
 
+const usuals = new WeakMap<Timetable, Map<string, Option | null>>();
+
 /** The plan of a normal day, found by rules and not by train numbers, so a new timetable still gives a sensible plan. */
 export function usualPlan(a: { tt: Timetable; date: string; settings: Settings }): Option | null {
+  // It looks at every train of the morning and is asked for many times a minute, so the answer is kept.
+  const { homeWalkMin, digToOfficeMin, officeBy, changeMin, seatExtraMaxMin } = a.settings;
+  const key = [a.date, homeWalkMin, digToOfficeMin, officeBy, changeMin, seatExtraMaxMin].join();
+  let kept = usuals.get(a.tt);
+  if (!kept || kept.size > 20) usuals.set(a.tt, kept = new Map());
+  if (!kept.has(key)) kept.set(key, findUsual(a));
+  return kept.get(key)!;
+}
+function findUsual(a: { tt: Timetable; date: string; settings: Settings }): Option | null {
   const { settings } = a, ready = ROUTINE_LEAVE + settings.homeWalkMin;
   const [seats, directs, neruls] = morningByKind({ tt: a.tt, date: a.date, settings, from: 'KLMG', at: ready - 90 }, Infinity) as [Option[], Option[], Option[]];
   const onTime = (o: Option) => o.reachPlace <= settings.officeBy;

@@ -59,7 +59,7 @@ internal class AlertRunner(
         schedule(Duration.ZERO)
     }
 
-    /** Phone restarted, app updated, clock or time zone changed. Rings a leave alert that was missed meanwhile. */
+    /** The leave alarm. Also phone restarted, app updated, clock or time zone changed: rings an alert that was missed. */
     fun systemChange() {
         leave()
         SwitchWidget.refresh(context)

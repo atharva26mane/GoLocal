@@ -152,7 +152,7 @@ class PhoneTest {
     }
 
     @Test
-    fun a3_liveAnswersForRandomTrains() {
+    fun a5_liveAnswersForRandomTrains() {
         openApp()
         val now = LocalDateTime.now(ZoneId.of("Asia/Kolkata"))
         val minute = now.hour * 60 + now.minute

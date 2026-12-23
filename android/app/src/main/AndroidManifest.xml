@@ -58,6 +58,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- Runs also before he unlocks the phone for the first time after a restart. -->
+        <receiver
+            android:name=".LockedReceiver"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".SwitchWidget"
             android:exported="false"

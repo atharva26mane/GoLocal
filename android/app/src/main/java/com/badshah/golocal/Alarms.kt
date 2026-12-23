@@ -32,19 +32,28 @@ internal object Alarms {
         val engine = Watches.engine(store)
         val state = AlertState.parse(store.get(Phone.ALERT_STATE), now.toLocalDate())
 
-        val leave = engine.nextLeave(now, state)
+        val next = engine.nextLeaveAlert(now, state)
+        val leave = next?.at
         val check = engine.nextCheck(now.plus(skip), state, clock.millis() + skip.toMillis())
         exact(context, LEAVE, leave, clock)
         exact(context, CHECK, check, clock)
+        LockedReceiver.keep(context, next, clock.zone)
 
         val midnight = SyncDue.nextMidnight(now)
         val morning = SyncDue.nextMorning(now)
         val manager = context.getSystemService(AlarmManager::class.java)
         if (midnight < morning) {
-            // Nobody sees the widget while the screen is off, so this one does not wake the phone.
-            manager.set(AlarmManager.RTC, millis(midnight, clock), pending(context, DAY))
+            // Nobody sees the widget while the screen is off, so this one does not wake the phone. An alarm that is not
+            // exact may come up to an hour late, and the widget would show yesterday until then.
+            val at = millis(midnight, clock)
+            if (manager.canScheduleExactAlarms()) {
+                manager.setExact(AlarmManager.RTC, at, pending(context, DAY))
+            } else {
+                manager.set(AlarmManager.RTC, at, pending(context, DAY))
+            }
         } else {
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis(morning, clock), pending(context, DAY))
+            // Exact too: an hour later the new times would come too late for the 7:10 alert.
+            exact(context, DAY, morning, clock)
         }
         // Not used by the app itself. It answers the question "was the alarm set at all?".
         val day = if (midnight < morning) midnight else morning

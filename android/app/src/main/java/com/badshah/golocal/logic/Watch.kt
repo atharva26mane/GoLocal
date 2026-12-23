@@ -1,9 +1,9 @@
 package com.badshah.golocal.logic
 
 import java.time.Duration
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 
 const val HOME_STATION = "KLMG"
@@ -48,6 +48,9 @@ data class WatchPlan(
     }
 }
 
+/** The next leave-home alert with all its words, so that it can ring without the app's files. [until]: the train leaves. */
+data class NextLeave(val at: LocalDateTime, val until: LocalDateTime, val alert: Alert, val vibrate: Boolean)
+
 data class Alert(val kind: Kind, val title: String, val text: String, /** main or choose */ val screen: String, val slot: Int) {
     enum class Kind { LEAVE, LATE, UPDATE }
 }
@@ -64,27 +67,45 @@ data class LegToday(
     val runs: Boolean,
 )
 
-/** One answer of the live address. [delay] is null when there is nothing to use. */
+/** One answer of the live address. [delay] is null when there is nothing to use. Same rules as parseLive in live.ts. */
 data class LiveReport(val delay: Int?, val updatedAt: Long, val reason: String) {
     companion object {
         const val MAX_AGE_MS = 5 * 60_000L
 
+        /** A clock that is a little wrong makes a report look as if it came from the future. */
+        private const val MAX_AHEAD_MS = MAX_AGE_MS + 60_000L
+
+        /** More than this is a broken report, not a late train. */
+        private const val MAX_DELAY = 300
+        private val NOTHING_TO_TELL = Regex("no real-?time report|live update is unavailable", RegexOption.IGNORE_CASE)
+
         fun parse(tripId: String, status: Int, body: String, nowMs: Long): LiveReport {
             if (status == 0) return none("offline")
-            if (status == 400 || status == 401 || status == 403) return none("blocked")
-            val o = Json.obj(body) ?: return none("error")
-            val train = o.list("trains")?.mapNotNull { Json.asMap(it) }?.firstOrNull { Trip.idText(it["id"]) == tripId }
-            if (train == null) return none(if (status == 200 || o.text("message") != null) "no-report" else "error")
+            if (status == 401 || status == 403) return none("blocked")
+            if (status == 429) return none("error")
+            val o = Json.obj(body)
+            // The site answers "nothing to tell" with a message and sometimes an error status. That is not a refusal,
+            // and it must not silence the alerts for hours.
+            if (NOTHING_TO_TELL.containsMatchIn(o?.text("message").orEmpty())) return none("no-report")
+            if (status == 400) return none("blocked")
+            val trains = o?.list("trains")
+            if (o == null || status !in 200..299 || trains == null) return none("error")
+            val train = trains.mapNotNull { Json.asMap(it) }.firstOrNull { Trip.idText(it["id"]) == tripId } ?: return none("no-report")
             val updated = millis(o.text("updatedAt")) ?: return none("stale")
-            if (Math.abs(nowMs - updated) > MAX_AGE_MS) return none("stale")
-            val delay = (train["delayMinutes"] as? Number)?.toInt() ?: return none("no-report")
+            if (nowMs - updated > MAX_AGE_MS || updated - nowMs > MAX_AHEAD_MS) return none("stale")
+            val delay = minutes(train["delayMinutes"]) ?: return none("no-report")
             return LiveReport(delay.coerceAtLeast(0), updated, "ok")
+        }
+
+        private fun minutes(value: Any?): Int? {
+            val number = (value as? Number)?.toDouble() ?: (value as? String)?.trim()?.toDoubleOrNull()
+            return number?.takeIf { it <= MAX_DELAY && it > -1e6 }?.let { Math.round(it).toInt() }
         }
 
         private fun none(reason: String) = LiveReport(null, 0L, reason)
 
         private fun millis(text: String?): Long? = try {
-            if (text == null) null else Instant.parse(text).toEpochMilli()
+            if (text == null) null else OffsetDateTime.parse(text).toInstant().toEpochMilli()
         } catch (e: DateTimeParseException) {
             null
         }
@@ -167,7 +188,7 @@ class WatchEngine(
         LegToday(
             found?.id ?: leg.tripId, found?.line ?: leg.line, leg.from, leg.to,
             from?.time ?: leg.dep, to?.let { it.arrival ?: it.time } ?: leg.arr, from?.platform,
-            found == null || day in found.days,
+            if (found == null) timetable == null else day in found.days && !found.isHidden(day),
         )
     }
 
@@ -190,6 +211,17 @@ class WatchEngine(
         return null
     }
 
+    fun nextLeaveAlert(now: LocalDateTime, state: AlertState): NextLeave? {
+        val at = nextLeave(now, state) ?: return null
+        val date = at.toLocalDate()
+        val plan = planFor(date) ?: return null
+        val legs = legsFor(plan, date)
+        return NextLeave(at, atMinute(date, legs.first().dep), leaveAlert(legs), plan.vibrate)
+    }
+
+    /** Never send him off to a change that leads nowhere: any train of the plan that does not run is named. */
+    private fun leaveAlert(legs: List<LegToday>): Alert = leaveAlert(legs.firstOrNull { !it.runs } ?: legs.first())
+
     /** Called when the alarm rings, and after a restart of the phone. Silent when it is not the time. */
     fun leave(now: LocalDateTime, before: AlertState): Outcome {
         val date = now.toLocalDate()
@@ -200,7 +232,7 @@ class WatchEngine(
         if (minute == null || state.leaveDone) return Outcome(state, emptyList())
         val first = legs.first()
         if (now.plusSeconds(30) < atMinute(date, minute) || now >= atMinute(date, first.dep)) return Outcome(state, emptyList())
-        return Outcome(state.copy(leaveDone = true), listOf(leaveAlert(first)))
+        return Outcome(state.copy(leaveDone = true), listOf(leaveAlert(legs)))
     }
 
     // ---- late trains ----

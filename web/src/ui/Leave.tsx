@@ -26,6 +26,8 @@ export function Leave() {
   );
 }
 
+/** The way with a seat comes first up to this many minutes more (rule 8). At noon he would wait much longer for it. */
+const SEAT_FIRST_MAX = 30;
 export function PickHome() {
   const s = useApp((x) => x);
   const { settings } = s, leftAt = s.session!.startedAt, reach = leftAt + settings.digToOfficeMin;
@@ -34,11 +36,13 @@ export function PickHome() {
   const r = eveningOptions({ tt: s.tt, date: s.date, leftAt, settings, live: s.live, now: s.now, at });
   const ev = (o: NonNullable<typeof r.seat>) => evaluate(o, s.live, s.tt, s.date, s.now, settings);
   const faster = r.seat && r.direct ? reachOf(r.seat) - reachOf(r.direct) : 0;
+  const seat = r.seat && <OptionCard o={r.seat} ev={ev(r.seat)} settings={settings} onTake={take} />;
   return (
     <>
       <Title title={`Leaving at ${fmt(leftAt)}`} sub={`You reach Digha Gaon at ${fmt(reach)}`} onBack={cancelTrip} />
-      {r.seat && <OptionCard o={r.seat} ev={ev(r.seat)} settings={settings} onTake={take} />}
+      {faster <= SEAT_FIRST_MAX && seat}
       {r.direct && <OptionCard o={r.direct} ev={ev(r.direct)} settings={settings} title={faster > 0 ? `Faster by ${faster} min` : undefined} onTake={take} />}
+      {faster > SEAT_FIRST_MAX && seat}
       {!r.seat && !r.direct && <p className="note">No more trains to Khandeshwar in the timetable for today.</p>}
       {r.endsEarly.length > 0 && (
         <Card gap="t12" title="These end before your station">

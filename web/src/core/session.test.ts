@@ -53,7 +53,10 @@ describe('starting the morning', () => {
   it('told to plan from now', () => {
     const s = startOffice({ ...c('7:50'), followRoutine: false });
     expect(s).toMatchObject({ option: null, needChoice: 'missed', from: 'KLMG' });
-    expect(show(choicesFor(s, c('7:50'))[0])).toContain('99210');
+    // The 7:52 to Nerul would be faster, but the walk to the station takes 5 min.
+    expect(show(choicesFor(s, c('7:50'))[0])).toBe('99020 KLMG 8:09-8:51 DIGH = 9:01');
+    expect(Math.min(...choicesFor(s, c('7:50')).map((o) => o.legs[0]!.dep))).toBeGreaterThanOrEqual(at('7:55'));
+    expect(chooseOption(s, choicesFor(s, c('7:50'))[0]!, at('7:50')).walk).toBeUndefined();
     expect(show(startOffice({ ...c('7:26'), followRoutine: false }).option)).toBe(PLAN_732);
   });
   it('Saturday, started by hand', () => {
@@ -112,6 +115,13 @@ describe('missed it', () => {
     expect(phaseOf(usual(), k)).toBe('board1');
     expect(s).toMatchObject({ option: null, needChoice: 'missed' });
     expect(choicesFor(s, k).some((o) => o.legs.some((l) => l.tripId === '98029'))).toBe(false);
+  });
+  it('missed the 7:23, then the 7:32 is late: the direct 7:23 is not offered again', () => {
+    const s = tick(missedCurrent(usual(), c('7:20')), late('7:21', ['98031', 15]));
+    expect(s.needChoice).toBe('late');
+    const list = choicesFor(s, late('7:21', ['98031', 15]));
+    expect(list.length).toBeGreaterThan(0);
+    expect(Math.min(...list.map((o) => o.legs[0]!.dep))).toBeGreaterThan(at('7:23'));
   });
   it('nothing to miss after getting down', () => {
     const s = usual();
@@ -319,11 +329,17 @@ describe('what Android watches', () => {
   });
   it('the way home, then the usual morning again', () => {
     const h = startHome(c('18:00')), s = chooseOption(h, choicesFor(h, c('18:00'))[0]!, at('18:01'));
-    expect(watchPlanFor(h, HAND, THU, settings).date).toBeNull();
+    expect(watchPlanFor(h, HAND, THU, settings)).toMatchObject({ date: THU, dir: 'home', legs: [] }); // not picked yet
     const w = watchPlanFor(s, HAND, THU, settings);
     expect(w).toMatchObject({ dir: 'home', date: THU, walkEndMin: 5, endName: 'home' });
     expect(ids(w)).toEqual(['99250', '99049']);
     expect(ids(watchPlanFor({ ...s, done: true }, HAND, THU, settings))).toEqual(['98029', '99018']);
+  });
+  it('no alerts about his usual trains when he missed them, or is in office already', () => {
+    const s = missedCurrent(missedCurrent(usual(), c('7:24')), c('7:33'));
+    expect(s.option).toBeNull();
+    expect(watchPlanFor(s, HAND, THU, settings)).toMatchObject({ date: THU, dir: 'office', legs: [] });
+    expect(watchPlanFor({ ...usual(), done: true }, HAND, THU, settings)).toMatchObject({ date: THU, legs: [] });
   });
   it('no timetable: no legs', () => { expect(watchPlanFor(null, { ...HAND, trips: [] }, THU, settings).legs).toEqual([]); });
   it('usual plan of the day is what the session starts with', () => { expect(usual().option).toEqual(usualPlan({ tt: HAND, date: THU, settings })); });

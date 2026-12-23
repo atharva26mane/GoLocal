@@ -1,10 +1,11 @@
 /** The one store of the app. Everything the screens show comes from here, every change goes through commit(). */
 import { useSyncExternalStore } from 'react';
 import {
-  choicesFor, defaultSettings, evaluate, ifMissed, isScheduleOn, localDate, minutesOf, phase, recordFrom, seedTimetable, startOffice, tick, watchPlanFor,
+  choicesFor, evaluate, ifMissed, isScheduleOn, localDate, minutesOf, phase, recordFrom, seedTimetable, startOffice, tick, watchPlanFor,
   type Ctx, type Evaluation, type LiveMap, type Option, type Phase, type Session as CoreSession, type Settings, type Timetable, type TodayOverride, type TripChange, type TripRecord,
 } from '../core/index.ts';
-import { load, native, save } from '../bridge.ts';
+import { native, save } from '../bridge.ts';
+import { readLearn, readSession, readSettings, readSync, readTimetable, readToday, readTrips } from './saved.ts';
 
 /**
  * `seen`: he closed the "You reached office" card. `off`: "Leave today" was switched on during this trip (the widget
@@ -20,7 +21,7 @@ export type SheetName =
   | { name: 'trip'; id: string } | { name: 'notOnTrain' }
   | { name: 'leaveLeadMin' | 'officeBy' | 'digToOfficeMin' | 'homeWalkMin' | 'changeMin' | 'officePlace' | 'widget' };
 /** Test mode: a pretended clock. Lives only in memory, so nothing real is ever touched. */
-export interface Test { offset: number; late: number; follow: boolean }
+export interface Test { offset: number; late: number; follow: boolean; /** every start of the test is a new run */ run?: number }
 export interface Snack { id: number; text: string; undo?: Pick<State, 'session' | 'learn' | 'trips'> }
 
 export interface State {
@@ -37,40 +38,12 @@ const KEEP_TRIPS = 400;
 /** Real time, or the pretended one in test mode. */
 export const clockMs = (test: Test | null = state.test) => Date.now() + (test?.offset ?? 0);
 
-function readTimetable(): Timetable {
-  const t = load<Timetable | null>('timetable', null);
-  return t && Array.isArray(t.trips) && t.trips.length > 20 ? t : seedTimetable;
-}
-const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 export function readPerms(): Perms {
   const ok = { notifications: true, exactAlarms: true, battery: true };
   try { return { ...ok, ...(JSON.parse(native().permissions()) as Partial<Perms>) }; } catch { return ok; }
 }
-/** A session that cannot be read (half written, or from another version) is dropped. It must never stop the app. */
-function readSession(): Session | null {
-  const x = load<Session | null>('session', null);
-  const ok = !!x && typeof x.date === 'string' && (x.dir === 'office' || x.dir === 'home') && Number.isFinite(x.startedAt) && Array.isArray(x.missed)
-    && (x.option === null || (Array.isArray(x.option?.legs) && x.option.legs.length > 0 && x.option.legs.every((l) => !!l?.tripId && Number.isFinite(l.dep) && Number.isFinite(l.arr))));
-  return ok ? x : null;
-}
-/** Only values of the right kind: one bad number would make every time on the screen wrong. */
-function readSettings(): Settings {
-  const x = load<Record<string, unknown> | null>('settings', null) ?? {}, out: Record<string, unknown> = { ...defaultSettings };
-  for (const [k, v] of Object.entries(defaultSettings)) if (typeof x[k] === typeof v && (typeof v !== 'number' || Number.isFinite(x[k]))) out[k] = x[k];
-  return out as unknown as Settings;
-}
 /** Everything that is saved on the phone. */
-function readSaved() {
-  return {
-    settings: readSettings(),
-    today: load<TodayOverride | null>('today', null),
-    session: readSession(),
-    trips: list<TripRecord>(load('trips', [])).filter((t) => t && typeof t.date === 'string' && Array.isArray(t.trains)),
-    learn: load<Learn>('learn', {}) ?? {},
-    tt: readTimetable(),
-    sync: load<Sync>('sync', {}) ?? {},
-  };
-}
+const readSaved = () => ({ settings: readSettings(), today: readToday(), session: readSession(), trips: readTrips(), learn: readLearn(), tt: readTimetable(), sync: readSync() });
 
 function clockOf(test: Test | null) { const d = new Date(Date.now() + (test?.offset ?? 0)); return { date: localDate(d), now: minutesOf(d) }; }
 
@@ -152,7 +125,8 @@ function settle(s: State): State {
   return session === s.session && trips === s.trips && live === s.live ? s : { ...s, session, trips, live };
 }
 let lastUsual = '', lastWatch = '';
-function tellWatch(json: string) { lastWatch = json; native().setWatch(json); }
+/** Kept only when Android really has it, so a failed one is told again with the next change. */
+function tellWatch(json: string) { native().setWatch(json); lastWatch = json; }
 /** What is on the phone now. A value that could not be saved stays different here and is tried again with the next change. */
 const onPhone = (s: State) => ({ trips: s.trips, learn: s.learn, session: s.session, settings: s.settings, today: s.today });
 let saved = onPhone(state);
@@ -161,12 +135,16 @@ function put<K extends keyof typeof saved>(key: K, value: (typeof saved)[K], wri
   try { write(); saved = { ...saved, [key]: value }; } catch (e) { console.error(e); }
 }
 function persist(s: State) {
-  for (const k of ['trips', 'learn', 'session', 'settings'] as const) put(k, s[k], () => save(k, s[k]));
+  for (const k of ['trips', 'learn', 'session', 'settings'] as const) {
+    // A finished trip that could not be added to Trips stays open on the phone. Else it would be lost with a restart.
+    if (k === 'session' && s.session?.done && saved.trips !== s.trips) continue;
+    put(k, s[k], () => save(k, s[k]));
+  }
   put('today', s.today, () => native().setToday(s.today ? JSON.stringify(s.today) : ''));
   // Android keeps the usual morning and the plan of today apart. It must know both, also when he only opens the app in
   // the middle of a trip: tomorrow morning the alert comes from the first one. "Leave today" is checked by Android.
   const usual = JSON.stringify(watchPlanFor(null, s.tt, s.date, s.settings)), watch = JSON.stringify(watchPlanFor(s.session, s.tt, s.date, s.settings));
-  if (usual !== lastUsual) { lastUsual = usual; tellWatch(usual); }
+  if (usual !== lastUsual) { tellWatch(usual); lastUsual = usual; }
   if (watch !== lastWatch) tellWatch(watch);
 }
 
@@ -176,9 +154,16 @@ function settleSafely(s: State): State {
   try { return settle({ ...s, session: null }); } catch (e) { console.error(e); }
   return settle({ ...s, session: null, tt: seedTimetable });
 }
+/** A sheet about something that is over closes. Else it would take one press of the back button, or open again by itself later. */
+function fitSheet(s: State): State {
+  const name = s.sheet?.name;
+  if (name === 'trip' ? s.trips.some((t) => t.id === (s.sheet as { id: string }).id) : name !== 'notOnTrain') return s;
+  const p = name === 'notOnTrain' && isOn(s) && !s.session?.needChoice ? tripOf(s)?.phase : null;
+  return p === 'ride1' || p === 'change' || p === 'ride2' ? s : { ...s, sheet: null };
+}
 export function commit(patch: Partial<State>) {
   const prev = state;
-  state = settleSafely({ ...prev, ...patch });
+  state = fitSheet(settleSafely({ ...prev, ...patch }));
   // A full phone does not stop the app.
   try {
     if (!state.test) persist(state);
@@ -194,7 +179,9 @@ export function clockTick() {
   if (c.now !== state.now || c.date !== state.date) commit(c);
 }
 
-export function startTest(test: Test) {
+let runs = 0;
+export function startTest(t: Test) {
+  const test = { ...t, run: ++runs };
   commit({ test, ...clockOf(test), session: null, today: null, live: {}, tab: 'today', page: null, sheet: null, snack: null });
 }
 export function changeTest(p: Partial<Test>) {
@@ -207,21 +194,20 @@ export function stopTest() {
   if (!state.test) return;
   const real = readSaved();
   saved = { ...saved, ...real };
-  state = { ...state, ...real, test: null, live: {}, ...clockOf(null), page: null, sheet: null, snack: null, tab: 'today' };
-  commit({});
+  commit({ ...real, test: null, live: {}, ...clockOf(null), page: null, sheet: null, snack: null, tab: 'today' });
 }
 
 /** Reads again what Android may have changed while the app was in the background. */
 export function reloadFromPhone(what: 'today' | 'timetable' | 'all') {
   const p: Partial<State> = { ...clockOf(state.test) };
   if (what !== 'today') {
-    p.sync = load<Sync>('sync', {}) ?? {};
+    p.sync = readSync();
     const tt = readTimetable();
     if (tt.fetchedAt !== state.tt.fetchedAt || tt.trips.length !== state.tt.trips.length) p.tt = tt;
   }
   if (what !== 'timetable') {
     p.perms = readPerms();
-    const today = load<TodayOverride | null>('today', null);
+    const today = readToday();
     // It came from the phone, so it is not written back.
     if (!state.test && JSON.stringify(today) !== JSON.stringify(state.today)) { state = { ...state, today }; saved = { ...saved, today }; }
   }

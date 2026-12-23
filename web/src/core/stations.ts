@@ -39,6 +39,11 @@ const STATIONS: Record<string, [string, ...string[]]> = {
   BA: ['Bandra', 'BANDRA'],
   ADH: ['Andheri', 'ANDHERI'],
   GMN: ['Goregaon', 'GOREGAON'],
+  RMAR: ['Ram Mandir', 'RAMMANDIR'],
+  JOS: ['Jogeshwari', 'JOGESHWARI'],
+  VLP: ['Vile Parle', 'VILEPARLE'],
+  STC: ['Santacruz', 'SANTACRUZ'],
+  KHAR: ['Khar Road', 'KHARROAD'],
 };
 /** other codes seen for the same station */
 const ALIAS: Record<string, string> = { SNPD: 'SNCR', TUH: 'TAPG', CSTM: 'CSMT', THN: 'TNA', WDL: 'VDLR' };

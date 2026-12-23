@@ -60,8 +60,9 @@ export function missed() {
   const s = getState(), t = tripOf(s);
   if (!s.session || !t) return;
   buzz();
-  const i = t.phase === 'change' || t.phase === 'ride2' ? t.option.legs.length - 1 : 0;
-  change(missedCurrent(s.session, ctxOf(s)), `${fmt(t.option.legs[i]!.dep)} missed`);
+  const i = t.phase === 'change' || t.phase === 'ride2' ? t.option.legs.length - 1 : 0, next = missedCurrent(s.session, ctxOf(s));
+  if (next === s.session) closeSheet(); // the trip was over already
+  else change(next, `${fmt(t.option.legs[i]!.dep)} missed`);
 }
 /** He takes one of the listed trains. */
 export function take(option: Option, text = `${fmt(option.legs[0]!.dep)} picked`) {
