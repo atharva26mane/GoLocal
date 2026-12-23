@@ -112,6 +112,8 @@ export interface Session {
   done: boolean;
   /** station where he is while choosing (option null), e.g. PNVL after missing the 7:43 */
   from?: StationCode;
+  /** way home: he was at Digha Gaon already when he opened the app, so no walk from the office is counted */
+  here?: true;
   /** minutes he still has to walk to that station: he is at home and has not picked his first train yet */
   walk?: number;
   /** the trains behind `missed`, so the steps can show "7:23 Missed" */

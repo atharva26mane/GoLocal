@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { event, expect, hero, log, open, screen, setLive, stored, test, until } from './helpers.ts';
+import { event, expect, hero, log, nothingCut, open, screen, setLive, stored, test, until } from './helpers.ts';
 import type { TripRecord, WatchWeek } from '../src/core/index.ts';
 
 const btn = (p: Page, n: string | RegExp) => p.getByRole('button', { name: n }).first();
@@ -173,4 +173,41 @@ test('home with a train that ends at Vashi, and a change', async ({ page }) => {
   await btn(page, 'Missed it').click();
   await expect(hero(page)).toContainText(`${mid} station`);
   await expect(hero(page)).not.toContainText(second!);
+});
+
+const LATE = { 99047: { delay: 4, at: 'THANE', next: 'DIGHA GAON' } };
+test('at the station: the late train that should have left is on the list (his 6:15 of 23 Dec)', async ({ page }) => {
+  await open(page, '18:17', { live: LATE });
+  await btn(page, 'I’m at the station').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('At Digha Gaon');
+  const card = page.locator('.opt', { hasText: 'No change' });
+  await expect(card.locator('.legs li').first()).toHaveText(/^6:19Digha Gaon, platform.2\. The 6:15, 4.min.late$/);
+  await expect(card.locator('.big b')).toHaveText('7:05');
+  await nothingCut(page);
+  await btn(page, 'Take the 6:15').click();
+  await screen(page, 'plan');
+  await expect(hero(page)).toContainText('6:19');
+  await expect(page.locator('.step').first()).toContainText('At Digha Gaon');
+  await setLive(page, { 99047: { delay: 4, at: 'DIGHA GAON', next: 'AIROLI' } });
+  await until(page, '18:21');
+  await screen(page, 'train');
+});
+
+test('tapped I’m leaving on the platform: one tap puts it right', async ({ page }) => {
+  await open(page, '18:17', { live: LATE });
+  await leave(page);
+  await expect(page.getByRole('button', { name: 'Take the 6:15' })).toHaveCount(0);
+  await btn(page, 'I’m at the station already').click();
+  await expect(btn(page, 'Take the 6:15')).toBeVisible();
+  await page.reload();
+  await expect(btn(page, 'Take the 6:15')).toBeVisible();
+});
+
+test('a train that was due just now and has no report is not hidden', async ({ page }) => {
+  await open(page, '18:17');
+  await btn(page, 'I’m at the station').click();
+  await expect(page.locator('.card', { hasText: 'Due just now' }).locator('.line')).toHaveText(/6:15To Panvel, platform 2No live report. Look at the indicatorI’m on it/);
+  await nothingCut(page);
+  await btn(page, /I’m on the 6:15/).click();
+  await screen(page, 'train');
 });

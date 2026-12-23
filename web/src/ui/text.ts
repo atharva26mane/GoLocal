@@ -72,12 +72,16 @@ export function wayText(o: Option, full: boolean, plan?: Option | null): string 
   return full || o.kind === 'seat' ? `${mid}, then ${fmt(b.dep)} which starts at ${mid}` : `${mid}, 1 change`;
 }
 
+/** "The 6:15, 4 min late" */
+export const lateTrain = (l: Leg, delay: number) => `The ${fmt(l.dep)}, ${lateText(delay)}`;
+
 export interface CardText { title: string; tag: string; legs: { t: string; text: string }[] }
 /** Words of one choice card, with today's delays in the times. */
 export function cardText(o: Option, ev: Evaluation): CardText {
   const a = o.legs[0]!, b = o.legs[1], home = o.dir === 'home';
   const pf = (l: Leg) => { const p = platformsOf(l); return p.length ? `, platform${NB}${orList(p)}` : ''; };
-  const late = (i: number) => (ev.legs[i]!.delay > 0 ? `, ${ev.legs[i]!.delay} min late` : '');
+  // The time in front is the real one, the button and the station name the train by the timetable: say both.
+  const late = (i: number) => (ev.legs[i]!.delay > 0 ? `. ${lateTrain(o.legs[i]!, ev.legs[i]!.delay)}` : '');
   const legs: CardText['legs'] = [];
   let title: string, tag: string;
   if (b) {

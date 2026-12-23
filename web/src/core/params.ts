@@ -35,6 +35,8 @@ export interface EveningResult {
   more: Option[];
   /** trains from Digha Gaon that end before Khandeshwar, with the train he changes to, by departure */
   via: Via[];
+  /** he stands at Digha Gaon: direct trains that were due a moment ago and have no live report */
+  unsure: Option[];
 }
 /** later: departures of the next trains home from the same station, in case the first one is missed */
 export interface Via { option: Option; later: number[] }

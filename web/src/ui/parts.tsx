@@ -1,6 +1,6 @@
 /** Pieces shared by the Today screens. */
 import type { ReactNode } from 'react';
-import { fmt, type EvalLeg, type Evaluation, type Option, type Settings, type Step } from '../core/index.ts';
+import { effectiveDelay, fmt, type EvalLeg, type Evaluation, type Option, type Settings, type Step } from '../core/index.ts';
 import { answerSeat, openPage } from '../state/actions.ts';
 import { cx, Line } from './kit.tsx';
 import { orList, platformsOf, PLACES } from './platforms.ts';
@@ -54,7 +54,8 @@ export const MapButton = ({ station, className = 'ghost', children = 'Platform m
 
 /** One train he can switch to, as a line. */
 export function WayLine({ o, settings, full, plan, onTake }: { o: Option; settings: Settings; full: boolean; plan?: Option | null; onTake: (o: Option) => void }) {
-  const late = lateBy(o, settings), text = wayText(o, full, plan), t = fmt(o.legs[0]!.dep), place = `${placeName(o)} ${fmt(reachOf(o))}`;
+  const st = useApp((s) => s), d = effectiveDelay(o.legs[0]!, st.live, st.tt, st.date, st.now).delay;
+  const late = lateBy(o, settings), text = wayText(o, full, plan) + (d > 0 ? `. Comes ${fmt(o.legs[0]!.dep + d)}, ${d}${NB}min${NB}late` : ''), t = fmt(o.legs[0]!.dep), place = `${placeName(o)} ${fmt(reachOf(o))}`;
   return (
     <li>
       <Line t={t} text={text} late={late > 0} right={<>{place}{late > 0 && <><br />{late} min late</>}</>}

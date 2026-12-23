@@ -2,6 +2,7 @@
 import type { Leg, LiveMap, LiveTrain, StationCode, Timetable } from './types.ts';
 import type { Delay } from './params.ts';
 import { epochOf } from './time.ts';
+import { sameStation } from './stations.ts';
 import { findRun, runsOf, stopAt } from './runs.ts';
 import type { Run } from './runs.ts';
 
@@ -15,6 +16,14 @@ export function isFresh(l: LiveTrain | undefined, date: string, now: number): l 
   if (!l?.ok || l.updatedAt == null) return false;
   const age = epochOf(date, now) - l.updatedAt;
   return age <= LIVE_MAX_AGE_MS && age >= -LIVE_MAX_AGE_MS - 60000;
+}
+
+/** The train has left this station already: it was seen behind it. Its delay alone does not say that. */
+export function hasLeft(l: LiveTrain | undefined, run: Run, from: StationCode, date: string, now: number): boolean {
+  if (!isFresh(l, date, now) || !l.lastStop) return false;
+  const seen = run.stops.findIndex((s) => sameStation(s.code, l.lastStop!)), here = run.stops.findIndex((s) => s.code === from);
+  if (seen < 0 || here < 0 || seen !== here) return seen > here && here >= 0;
+  return l.positionKind === 'after-station' && !/^\s*arriving/i.test(l.status ?? '');
 }
 
 type LegRef = Pick<Leg, 'tripId' | 'line' | 'from' | 'dep'>;

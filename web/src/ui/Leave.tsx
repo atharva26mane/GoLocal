@@ -1,12 +1,12 @@
 /** Evening: "I'm leaving", the two ways home, and the calm end of a trip. Also the off states. */
-import { eveningOptions, evaluate, fmt, holidayOn, isOnDay, leaveByList, recordFrom, stationName, usualPlan, type Leg, type Via } from '../core/index.ts';
-import { cancelTrip, closeReached, leaveNow, openPage, openSheet, REMIND_MIN, setSchedule, take, toggleReminder } from '../state/actions.ts';
+import { eveningOptions, evaluate, fmt, holidayOn, isOnDay, leaveByList, recordFrom, stationName, usualPlan, type EvalLeg, type Evaluation, type Leg, type Option, type Via } from '../core/index.ts';
+import { atStation, cancelTrip, closeReached, leaveNow, openPage, openSheet, REMIND_MIN, setSchedule, take, toggleReminder } from '../state/actions.ts';
 import { addDays, dayIsOn, prefs, useApp, type State, type Trip } from '../state/store.ts';
 import { Cards, LineLate } from './Cards.tsx';
 import { Bell, Card, Hero, Line, Title } from './kit.tsx';
 import { OptionCard, SeatRow } from './parts.tsx';
 import { platformsOf } from './platforms.ts';
-import { dayName, reachOf, shortDate, towards } from './text.ts';
+import { dayName, lateTrain, reachOf, shortDate, towards } from './text.ts';
 
 export function Leave() {
   const s = useApp((x) => x);
@@ -16,6 +16,7 @@ export function Leave() {
       <section className="leavehero">
         <div><h1>Going home?</h1><p>Tap when you walk out of office. The walk to Digha Gaon is counted as {s.settings.digToOfficeMin} min.</p></div>
         <button type="button" className="btn white" onClick={leaveNow}>I’m leaving</button>
+        <button type="button" className="btn ghost here" onClick={atStation}>I’m at the station</button>
       </section>
       <Cards where="below" view="leave" />
       {rows.length > 0 && (
@@ -41,35 +42,48 @@ export function Leave() {
 const SEAT_FIRST_MAX = 30;
 export function PickHome() {
   const s = useApp((x) => x);
-  const settings = prefs(s), leftAt = s.session!.startedAt, reach = leftAt + settings.digToOfficeMin;
+  const settings = prefs(s), here = !!s.session!.here, leftAt = s.session!.startedAt, reach = leftAt + settings.digToOfficeMin;
   // Trains that have left while he was looking at this list are gone from it.
-  const at = s.now > reach + 3 ? s.now : undefined;
+  const at = here || s.now > reach + 3 ? s.now : undefined;
   const r = eveningOptions({ tt: s.tt, date: s.date, leftAt, settings, live: s.live, now: s.now, at });
   const ev = (o: NonNullable<typeof r.seat>) => evaluate(o, s.live, s.tt, s.date, s.now, settings);
   const faster = r.seat && r.direct ? reachOf(r.seat) - reachOf(r.direct) : 0;
   const seat = r.seat && <OptionCard o={r.seat} ev={ev(r.seat)} settings={settings} onTake={take} />;
   return (
     <>
-      <Title title={`Leaving at ${fmt(leftAt)}`} sub={`You reach Digha Gaon at ${fmt(reach)}`} onBack={cancelTrip} />
+      {here ? <Title title="At Digha Gaon" sub={`Trains from ${fmt(s.now)}, late ones too`} onBack={cancelTrip} />
+        : <Title title={`Leaving at ${fmt(leftAt)}`} sub={`You reach Digha Gaon at ${fmt(reach)}`} onBack={cancelTrip} />}
       <LineLate s={s} />
+      {!here && <button type="button" className="btn line foot gapb" onClick={atStation}>I’m at the station already</button>}
+      {r.unsure.length > 0 && <Card title="Due just now">{r.unsure.map((o) => <Unsure key={o.id} o={o} asked={!!s.live[o.legs[0]!.tripId]} />)}</Card>}
       {faster <= SEAT_FIRST_MAX && seat}
       {r.direct && <OptionCard o={r.direct} ev={ev(r.direct)} settings={settings} title={faster > 0 ? `Faster by ${faster} min` : undefined} onTake={take} />}
       {faster > SEAT_FIRST_MAX && seat}
       {!r.seat && !r.direct && !r.via.length && <p className="note">No more trains to Khandeshwar in the timetable for today.</p>}
-      {r.via.length > 0 && <Card gap="t12" title="With a change on the way">{r.via.map((v) => <ViaLine key={v.option.id} v={v} />)}</Card>}
+      {r.via.length > 0 && <Card gap="t12" title="With a change on the way">{r.via.map((v) => <ViaLine key={v.option.id} v={v} ev={ev(v.option)} />)}</Card>}
       <button type="button" className="btn plain foot" onClick={() => openSheet({ name: 'tell' })}>Tell someone</button>
     </>
   );
 }
 
 /** A train that ends before his station, and the trains he can change to. */
-function ViaLine({ v: { option: o, later } }: { v: Via }) {
-  const [a, b] = o.legs as [Leg, Leg], mid = stationName(b.from), t = fmt(a.dep), home = `Home ${fmt(reachOf(o))}`;
-  const then = `Then the ${fmt(b.dep)} to ${towards(b, 'home')}`, more = later.length ? `Next ones ${later.map((x) => fmt(x)).join(', ')}` : '';
+function ViaLine({ v: { option: o, later }, ev }: { v: Via; ev: Evaluation }) {
+  const [a, b] = o.legs as [Leg, Leg], [x, y] = ev.legs as [EvalLeg, EvalLeg], mid = stationName(b.from), t = fmt(x.dep), home = `Home ${fmt(reachOf(o))}`, down = fmt(x.arr);
+  const then = `Then the ${fmt(b.dep)} to ${towards(b, 'home')}${y.delay > 0 ? `, ${y.delay} min late` : ''}`, more = later.length ? `Next ones ${later.map((m) => fmt(m)).join(', ')}` : '';
   return (
     <li>
-      <Line t={t} text={<>{towards(a, 'home')} train<small>Get down at {mid} {fmt(a.arr)}</small><small>{then}</small>{more && <small>{more}</small>}{o.legs.some((l) => l.mayNotRun) && <small>May not run every day</small>}</>} right={home}
-        onClick={() => take(o)} aria={`Take the ${t} to ${towards(a, 'home')}. Get down at ${mid} at ${fmt(a.arr)}. ${then}. ${home}`} />
+      <Line t={t} text={<>{towards(a, 'home')} train{x.delay > 0 && <small>{lateTrain(a, x.delay)}</small>}<small>Get down at {mid} {down}</small><small>{then}</small>{more && <small>{more}</small>}{o.legs.some((l) => l.mayNotRun) && <small>May not run every day</small>}</>} right={home}
+        onClick={() => take(o)} aria={`Take the ${t} to ${towards(a, 'home')}. Get down at ${mid} at ${down}. ${then}. ${home}`} />
+    </li>
+  );
+}
+
+/** Its time is over and nobody reports it. He sees the platform, the app does not. */
+function Unsure({ o, asked }: { o: Option; asked: boolean }) {
+  const l = o.legs[0]!, t = fmt(l.dep), to = towards(l, 'home');
+  return (
+    <li>
+      <Line t={t} text={<>To {to}, platform {platformsOf(l).join(', ')}<small>{asked ? 'No live report. Look at the indicator' : 'Checking if it is late'}</small></>} right="I’m on it" onClick={() => take(o)} aria={`I’m on the ${t} to ${to}`} />
     </li>
   );
 }

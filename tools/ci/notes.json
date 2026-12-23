@@ -1,6 +1,6 @@
 [
-  "Way home: trains that end at Vashi or Nerul are choices now, with the train you change to",
-  "The next two trains are shown too, in case you miss the first one",
-  "Miss the second train and the next one from there becomes your plan",
-  "New versions go in by themselves while the phone is charging"
+  "New button: I’m at the station. No walking time is counted",
+  "Late trains that should have left already are on the list while they still come",
+  "A train without a live report is shown for 6 minutes instead of hidden",
+  "Late times are clearer: real time, and which train it is"
 ]

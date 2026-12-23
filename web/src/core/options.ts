@@ -2,7 +2,7 @@
 import type { Days, Dir, LiveMap, Option, OptionKind, Settings, StationCode, Timetable } from './types.ts';
 import type { MorningArgs, Via } from './params.ts';
 import { daySettings } from './holidays.ts';
-import { delaysNow } from './delays.ts';
+import { delaysNow, hasLeft } from './delays.ts';
 import type { DelayOf } from './delays.ts';
 import { legOf, runsOf, serves, serving, stopAt } from './runs.ts';
 import type { Run } from './runs.ts';
@@ -23,11 +23,12 @@ interface Part { run: Run; from: StationCode; to: StationCode }
 export function finder(a: { tt: Timetable; date: string; settings: Settings; live?: LiveMap; exclude?: string[] }, now: number) {
   const skip = new Set(a.exclude ?? []);
   const delay: DelayOf = delaysNow(a.live, a.tt, a.date, now).ofRun;
+  const left = (r: Run, from: StationCode) => hasLeft(a.live?.[r.trip.id], r, from, a.date, now);
   const effDep = (r: Run, from: StationCode) => stopAt(r, from)!.dep + delay(r, from).delay;
 
   /** trains from -> to that he can still catch at minute `at`, by real departure */
   const firsts = (from: StationCode, to: StationCode, at: number, ok: (r: Run) => boolean = () => true): Run[] =>
-    serving(a.tt, a.date, from, to).filter((r) => !r.hidden && !skip.has(r.trip.id) && effDep(r, from) >= at && ok(r))
+    serving(a.tt, a.date, from, to).filter((r) => !r.hidden && !skip.has(r.trip.id) && effDep(r, from) >= at && !left(r, from) && ok(r))
       .sort((x, y) => effDep(x, from) - effDep(y, from) || stopAt(x, from)!.dep - stopAt(y, from)!.dep);
 
   /** earliest train that starts at `mid` after arriving there with `first`, never with less than changeMin in between */
@@ -71,7 +72,7 @@ export function finder(a: { tt: Timetable; date: string; settings: Settings; liv
    */
   const viaEnd = (from: StationCode, to: StationCode, at: number, max: number, skipSecond: (r: Run) => boolean): Via[] => {
     const out: Via[] = [];
-    const ends = runsOf(a.tt, a.date).filter((r) => !r.hidden && !skip.has(r.trip.id) && r.endsAt && r.trip.direction === 'down' && stopAt(r, from) && !stopAt(r, to) && effDep(r, from) >= at)
+    const ends = runsOf(a.tt, a.date).filter((r) => !r.hidden && !skip.has(r.trip.id) && r.endsAt && r.trip.direction === 'down' && stopAt(r, from) && !stopAt(r, to) && effDep(r, from) >= at && !left(r, from))
       .sort((x, y) => effDep(x, from) - effDep(y, from));
     for (const r of ends) {
       if (out.length && effDep(r, from) > at + VIA_WITHIN) break;
@@ -96,7 +97,14 @@ export function finder(a: { tt: Timetable; date: string; settings: Settings; liv
     return out;
   };
 
-  return { viaStart, single, viaEnd, effDep };
+  /** Direct trains that were due in the last minutes and that nobody has reported: gone, or late and still coming. */
+  const unsure = (dir: Dir, from: StationCode, to: StationCode, at: number, minutes: number): Option[] =>
+    serving(a.tt, a.date, from, to).filter((r) => {
+      const dep = stopAt(r, from)!.dep;
+      return !r.hidden && !skip.has(r.trip.id) && dep < at && dep >= at - minutes && delay(r, from).source === 'none';
+    }).map((run) => option(dir, 'direct', [{ run, from, to }]));
+
+  return { viaStart, single, viaEnd, unsure, effDep };
 }
 
 /** office or home time, with delays when we know them */

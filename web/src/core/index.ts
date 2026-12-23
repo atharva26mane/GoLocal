@@ -15,7 +15,7 @@ export { effectiveDelay } from './delays.ts';
 export { evaluate } from './evaluate.ts';
 export { stepsFor, phase, rideStops } from './steps.ts';
 export { startOffice, startHome, chooseOption, missedCurrent, tick, choicesFor, ifMissed, setSeat, setSameTrain, recordFrom } from './session.ts';
-export { parseLive, liveTargets, nextPollMs } from './live.ts';
+export { parseLive, liveTargets, lateCandidates, nextPollMs } from './live.ts';
 export { watchPlanFor, watchWeek } from './watch.ts';
 // V2
 export { HOLIDAYS, holidayOn, isOnDay, isScheduleOn, daySettings, holidayQuestion } from './holidays.ts';

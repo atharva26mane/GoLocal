@@ -1,9 +1,10 @@
 /** Live reports from m-indicator.online: reading them, and asking politely (rule 15, "Manners"). */
-import type { LiveTrain, Option, Session } from './types.ts';
+import type { LiveMap, LiveTrain, Option, Session, Settings, Timetable } from './types.ts';
 import type { Evaluation } from './params.ts';
 import { matchStation } from './stations.ts';
 import { wrapNow } from './time.ts';
-import { LIVE_MAX_AGE_MS } from './delays.ts';
+import { hasLeft, LIVE_MAX_AGE_MS } from './delays.ts';
+import { runsOf } from './runs.ts';
 
 const MAX_PER_ROUND = 4;
 /** no report exists long before a train runs, so do not ask */
@@ -57,6 +58,24 @@ export function liveTargets(session: Session | null, option: Option | null, eval
     const e = evaluation?.legs[i] ?? l;
     return t <= e.arr && e.dep - t <= ASK_BEFORE;
   }).slice(0, MAX_PER_ROUND).map((l) => ({ tripId: l.tripId, line: l.line }));
+}
+
+/** a train that is later than this is on the list by other ways, or the whole line stands */
+const LATE_WINDOW = 25;
+/**
+ * While he picks: trains that were due at his station before he can be there. When one is late he can still catch it, but
+ * only a live report says so, and it is on no list yet. The ones due last come first.
+ */
+export function lateCandidates(a: { session: Session; tt: Timetable; date: string; now: number; settings: Settings; live?: LiveMap }): { tripId: string; line: string }[] {
+  const s = a.session;
+  if (s.done || s.option) return [];
+  const from = s.from ?? (s.dir === 'office' ? 'KLMG' : 'DIGH');
+  const walks = s.dir === 'home' && !s.here && !s.from ? s.startedAt + a.settings.digToOfficeMin : a.now + (s.walk ?? 0), at = Math.max(a.now, walks);
+  return runsOf(a.tt, a.date).flatMap((r) => {
+    const i = r.stops.findIndex((x) => x.code === from), dep = r.stops[i]?.dep ?? 0;
+    const ok = i >= 0 && i < r.stops.length - 1 && dep < at + 3 && dep >= at - LATE_WINDOW && !r.hidden && !s.missed.includes(r.trip.id) && !hasLeft(a.live?.[r.trip.id], r, from, a.date, a.now);
+    return ok ? [{ dep, t: { tripId: r.trip.id, line: r.trip.line } }] : [];
+  }).sort((x, y) => y.dep - x.dep).slice(0, 6).map((x) => x.t);
 }
 
 /** ms until the next round, null = the site refused, do not ask again in this session */

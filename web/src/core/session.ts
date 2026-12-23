@@ -39,8 +39,8 @@ export function startOffice(ctx: Ctx & { followRoutine?: boolean }): Session {
   return o ? { ...s, option: o, startedAt: Math.max(c.now, o.legs[0]!.dep - lead), chosenAt: c.now } : { ...s, needChoice: 'missed', from: 'KLMG', walk: c.settings.homeWalkMin };
 }
 
-/** He tapped "I'm leaving". option is null until chooseOption(). */
-export function startHome(c: Ctx): Session { return blank(c, 'home'); }
+/** He tapped "I'm leaving", or with `here` "I'm at Digha Gaon". option is null until chooseOption(). */
+export function startHome(c: Ctx, here = false): Session { return here ? { ...blank(c, 'home'), here } : blank(c, 'home'); }
 
 /** He picked a way. Picking the plan he already has keeps it, even when the change looks too short. */
 export function chooseOption(s: Session, option: Option, now?: number): Session {
@@ -89,7 +89,7 @@ export function missedCurrent(s: Session, ctx: Ctx): Session {
 }
 
 /** False while he still walks from the office: then eveningOptions counts from the time he left. */
-const atDigha = (s: Session, c: Ctx) => c.now > s.startedAt + c.settings.digToOfficeMin + 3;
+const atDigha = (s: Session, c: Ctx) => !!s.here || c.now > s.startedAt + c.settings.digToOfficeMin + 3;
 
 /** What to list on the choose screen, best first. Knows at which station he is and what he missed. */
 export function choicesFor(s: Session, ctx: Ctx): Option[] {

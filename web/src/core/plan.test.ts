@@ -98,7 +98,7 @@ describe('usual plan when the timetable changes: rules, not train numbers', () =
     expect(plan(none)).toBeNull();
     expect(morning(none, 'KLMG', '7:10')).toEqual([]);
     expect(bestMorning([], settings)).toBeNull();
-    expect(evening(none, '18:00')).toEqual({ seat: null, direct: null, more: [], via: [] });
+    expect(evening(none, '18:00')).toEqual({ seat: null, direct: null, more: [], via: [], unsure: [] });
     expect(seatTrainsHome({ tt: none, date: THU, from: 0, settings })).toEqual([]);
   });
   it('the timetable inside the app gives a plan that is on time', () => {

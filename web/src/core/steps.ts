@@ -9,7 +9,7 @@ const HOME_BASE = { office: 'KLMG', home: 'DIGH' } as const;
 
 /** When he leaves home (or office). Null when the plan starts at a station: after a missed train or a new choice on the way. */
 export function leaveTime(s: Session, o: Option, settings: Settings): number | null {
-  if (s.missedLegs?.length || o.legs[0]!.from !== HOME_BASE[s.dir]) return null;
+  if (s.here || s.missedLegs?.length || o.legs[0]!.from !== HOME_BASE[s.dir]) return null;
   if (s.dir === 'home') return s.startedAt;
   // still at home when the plan was made: the alert time follows the train
   return s.chosenAt == null || s.chosenAt < s.startedAt ? o.legs[0]!.dep - settings.leaveLeadMin : s.startedAt;
@@ -51,7 +51,7 @@ export function stepsFor(session: Session, evaluation: Evaluation, now: number, 
   const missed = session.missedLegs?.[session.missedLegs.length - 1], leave = leaveTime(session, o, settings);
   if (missed) add('missed', 'leave', null, missed.dep, 0, 'Missed');
   else if (leave != null) add('leave', 'leave', null, leave, 0, home ? 'Left office' : past('before') ? 'Left home' : 'Leave home');
-  else add('leave', 'leave', null, Math.min(session.chosenAt ?? session.startedAt, o.legs[0]!.dep), 0, `At ${stationName(o.legs[0]!.from)}`);
+  else add('leave', 'leave', null, Math.min(session.chosenAt ?? session.startedAt, legs[0]!.dep), 0, `At ${stationName(o.legs[0]!.from)}`);
 
   o.legs.forEach((l, i) => {
     const e = legs[i]!, lastLeg = i === o.legs.length - 1;

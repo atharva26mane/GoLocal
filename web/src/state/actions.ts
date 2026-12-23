@@ -162,6 +162,8 @@ export function answerSameTrain(a: NonNullable<SameTrainAnswer>, station: string
   commit({ session: setSameTrain(s.session, a) as Session, learn, snack: snack(a === 'same' ? `${stationName(station)}: same train` : `${stationName(station)}: changed train`, s) });
 }
 export function leaveNow() { buzz(); commit({ session: startHome(ctxOf()), snack: null, remind: null }); }
+/** "I'm at Digha Gaon": no walk is counted, so a train that comes this minute is on the list too. */
+export function atStation() { buzz(); commit({ session: startHome(ctxOf(), true), snack: null, remind: null }); }
 /** "Leave by 6:11": one alert 10 minutes before, for today only. A second tap takes it away. */
 export const REMIND_MIN = 10;
 export function toggleReminder(row: LeaveBy) {

@@ -9,6 +9,8 @@ import { runsOf, serves, serving, stopAt } from './runs.ts';
 const PLATFORM_MIN = 3, PLATFORM_GOOD = 5;
 /** trains with a change on the way, on one screen */
 const MAX_VIA = 4;
+/** minutes after its time that a train without a live report is still mentioned */
+const UNSURE_FOR = 6;
 
 export function eveningOptions(a: EveningArgs): EveningResult {
   const at = a.at ?? a.leftAt + a.settings.digToOfficeMin + PLATFORM_MIN;
@@ -17,11 +19,11 @@ export function eveningOptions(a: EveningArgs): EveningResult {
 
   if (a.from === 'TNA') {
     const list = f.single('home', 'seat', 'TNA', 'KLMG', at, 4, (r) => r.startsAt === 'TNA');
-    return { seat: list[0] ?? null, direct: null, more: list.slice(1), via: [] };
+    return { seat: list[0] ?? null, direct: null, more: list.slice(1), via: [], unsure: [] };
   }
   if (a.from && a.from !== 'DIGH') {
     const list = f.single('home', 'direct', a.from, 'KLMG', at, 4);
-    return { seat: null, direct: list[0] ?? null, more: list.slice(1), via: [] };
+    return { seat: null, direct: list[0] ?? null, more: list.slice(1), via: [], unsure: [] };
   }
 
   const seats = f.viaStart('home', 'seat', 'DIGH', 'TNA', 'KLMG', at, 12);
@@ -38,7 +40,8 @@ export function eveningOptions(a: EveningArgs): EveningResult {
   // A second train that also stops at Digha Gaon is the direct one: no reason to change into it.
   const via = f.viaEnd('DIGH', 'KLMG', at, MAX_VIA, (r) => serves(r, 'DIGH', 'KLMG'));
 
-  return { seat, direct, more, via };
+  const unsure = a.at == null ? [] : f.unsure('home', 'DIGH', 'KLMG', at, UNSURE_FOR);
+  return { seat, direct, more, via, unsure };
 }
 
 /** Trains that start at Thane and stop at his station, for the Leaving office screen. */

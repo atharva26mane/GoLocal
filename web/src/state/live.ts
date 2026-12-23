@@ -3,12 +3,12 @@
  * the trains of his plan once a minute, the lines every 10 minutes, his place once per train and only if he wants that.
  */
 import {
-  healthAfter, judgePlace, lineSample, liveTargets, neighbours, nextPollMs, parseLive, parseNews, placeCheckDue, trainsRunningNow, withSample,
-  type LineInfo, type LiveMap, type LiveTrain, type PlaceCheck, type Timetable,
+  healthAfter, judgePlace, lateCandidates, lineSample, liveTargets, neighbours, nextPollMs, parseLive, parseNews, placeCheckDue, trainsRunningNow, withSample,
+  type LineInfo, type LiveMap, type LiveTrain, type Option, type PlaceCheck, type Timetable,
 } from '../core/index.ts';
 import { httpGet, locate } from '../bridge.ts';
 import { KEEP_PLACES } from './saved.ts';
-import { choicesOf, clockMs, commit, getState, isOn, nextLeg, onCommit, tripOf, type State } from './store.ts';
+import { choicesOf, clockMs, commit, ctxOf, getState, isOn, nextLeg, onCommit, tripOf, type State } from './store.ts';
 
 type Target = { tripId: string; line: string };
 const liveUrl = (t: Target) => `https://m-indicator.online/api/live?train=${encodeURIComponent(t.tripId)}&line=${encodeURIComponent(t.line)}`;
@@ -21,9 +21,10 @@ function targetsOf(s: State): Target[] {
   if (!s.session || s.session.done || !isOn(s)) return [];
   const trip = tripOf(s);
   if (trip) return liveTargets(trip.session, trip.option, trip.ev, s.now);
-  // While he picks: the first trains on the list.
-  const seen = new Set<string>();
-  return choicesOf(s).slice(0, 2).flatMap((o) => liveTargets(s.session, o, null, s.now)).filter((t) => !seen.has(t.tripId) && seen.add(t.tripId)).slice(0, 4);
+  // While he picks: the first two ways, trains that should have left but may be late, and the first trains of the other ways.
+  const seen = new Set<string>(), list = choicesOf(s), of = (o: Option) => liveTargets(s.session, o, null, s.now);
+  return [...list.slice(0, 2).flatMap(of), ...lateCandidates({ ...ctxOf(s), session: s.session }), ...list.slice(2).flatMap((o) => of(o).slice(0, 1))]
+    .filter((t) => !seen.has(t.tripId) && seen.add(t.tripId)).slice(0, 10);
 }
 
 const sessionKey = (s: State) => (s.session ? `${s.session.date}|${s.session.dir}|${s.session.startedAt}` : '');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  choicesFor, chooseOption, eveningOptions, ifMissed, seedTimetable, stationName, mapsUrl, missedCurrent, recordFrom, setSameTrain, setSeat, sideTrain, startHome, startOffice, tick, trainsRunningNow, usualPlan, watchPlanFor,
+  choicesFor, chooseOption, eveningOptions, ifMissed, lateCandidates, seedTimetable, stationName, mapsUrl, missedCurrent, recordFrom, setSameTrain, setSeat, sideTrain, startHome, startOffice, tick, trainsRunningNow, usualPlan, watchPlanFor,
 } from './index.ts';
 import type { Ctx, Leg, LiveMap, Session } from './index.ts';
 import { at, ctx, edit, evalOf, FRI, FULL, HAND, lines, liveMap, MON, phaseOf, PLAN, PLAN_732, report, SAT, settings, shift, show, stepsOf, SUN, THU } from './testkit.ts';
@@ -399,5 +399,45 @@ describe('a way home with a change on the way', () => {
     const live = liveMap(report(a.tripId, 25, a.dep + 2)), cc = { ...c('16:10', live), now: a.dep + 2 }, n = tick(s, cc);
     expect(n.needChoice === 'late' || n.option!.id === o.id).toBe(true);
     if (n.needChoice === 'late') for (const x of choicesFor(n, cc)) if (x.legs[0]!.from !== 'DIGH') expect(x.legs[0]!.dep + 0).toBeGreaterThanOrEqual(a.arr + 25);
+  });
+});
+
+describe('he is at Digha Gaon already (23 Dec, 6:17: the 6:15 was 4 min late)', () => {
+  const c = (hm: string, live?: LiveMap): Ctx => ({ tt: HAND, date: THU, now: at(hm), settings, live });
+  const seen = (delay: number, now: string, lastStop: string, positionKind = 'after-station'): LiveMap => {
+    const l = report('99047', delay, at(now));
+    return liveMap({ ...l, lastStop, positionKind });
+  };
+  const first = (s: Session, x: Ctx) => choicesFor(s, x).map((o) => o.legs[0]!.tripId);
+  it('asks about the late train although it is on no list', () => {
+    const s = startHome(c('18:17'), true);
+    expect(first(s, c('18:17'))).not.toContain('99047');
+    expect(lateCandidates({ ...c('18:17'), session: s }).map((t) => t.tripId)).toContain('99047');
+    expect(lateCandidates({ ...c('18:17', seen(4, '18:17', 'DIGH')), session: s }).map((t) => t.tripId)).not.toContain('99047');
+  });
+  it('lists it while it still comes, and not when it has gone', () => {
+    const s = startHome(c('18:17'), true);
+    expect(first(s, c('18:17', seen(4, '18:17', 'TNA')))).toContain('99047');
+    expect(first(s, c('18:19', seen(4, '18:19', 'DIGH', 'at-station')))).toContain('99047');
+    expect(first(s, c('18:18', seen(4, '18:18', 'DIGH')))).not.toContain('99047');
+    expect(first(s, c('18:20', seen(4, '18:20', 'TNA')))).not.toContain('99047');
+  });
+  it('from the office the walk counts, and a train that is late enough is on the list', () => {
+    const s = startHome(c('18:10'));
+    expect(first(s, c('18:10', seen(4, '18:10', 'TNA')))).not.toContain('99047');
+    expect(first(s, c('18:10', seen(12, '18:10', 'TNA')))).toContain('99047');
+  });
+  it('mentions a train without a report for 6 minutes', () => {
+    const e = (hm: string, live?: LiveMap) => eveningOptions({ ...c(hm, live), leftAt: at(hm), at: at(hm) }).unsure.map((o) => o.legs[0]!.tripId);
+    expect(e('18:15')).toEqual([]);
+    expect(e('18:17')).toEqual(['99047']);
+    expect(e('18:17', seen(4, '18:17', 'TNA'))).toEqual([]);
+    expect(e('18:22')).toEqual([]);
+  });
+  it('the plan starts at the station', () => {
+    const x = c('18:17', seen(4, '18:17', 'TNA')), s = startHome(x, true), o = choicesFor(s, x).find((y) => y.legs[0]!.tripId === '99047')!;
+    const n = chooseOption(s, o, x.now);
+    expect(stepsOf(n, x)[0]).toMatchObject({ title: 'At Digha Gaon', time: at('18:17') });
+    expect(stepsOf(n, x).find((y) => y.state === 'now')).toMatchObject({ id: 'board', time: at('18:19') });
   });
 });

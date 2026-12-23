@@ -197,6 +197,8 @@ button.line:active { background: var(--press); }
 .leavehero h1 { font-size: 1.75rem; line-height: 2.125rem; }
 .leavehero p { margin-top: 4px; font-size: 1rem; line-height: 1.375rem; color: var(--hero-soft); }
 .leavehero .btn { min-height: 84px; border-radius: 16px; font-size: 1.75rem; line-height: 2.125rem; }
+.leavehero .btn.here { min-height: 56px; margin-top: -4px; font-size: 1.125rem; line-height: 1.5rem; }
+.btn.foot.gapb { margin-bottom: 12px; }
 
 /* permission card */
 .perm { margin: 0 16px 12px; background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
