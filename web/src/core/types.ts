@@ -90,6 +90,7 @@ export interface LiveTrain {
   updatedAt?: number;       // epoch ms from provider
   fetchedAt: number;        // epoch ms
   http?: number;            // HTTP status, so 429 can be told apart from other errors
+  told?: true;              // no report: worked out from the station he named
 }
 export type LiveMap = Record<string, LiveTrain|undefined>;
 
@@ -112,8 +113,10 @@ export interface Session {
   done: boolean;
   /** station where he is while choosing (option null), e.g. PNVL after missing the 7:43 */
   from?: StationCode;
-  /** way home: he was at Digha Gaon already when he opened the app, so no walk from the office is counted */
+  /** he was at the station or in the train already when this plan began, so no walk to it is counted */
   here?: true;
+  /** the train he said he is in. Without a live report its delay stays the one worked out from his station */
+  told?: string;
   /** minutes he still has to walk to that station: he is at home and has not picked his first train yet */
   walk?: number;
   /** the trains behind `missed`, so the steps can show "7:23 Missed" */

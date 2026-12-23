@@ -97,6 +97,35 @@ export function finder(a: { tt: Timetable; date: string; settings: Settings; liv
     return out;
   };
 
+  /**
+   * He sits in `r`, which has passed or is at its stop number i. The rest of his way: to the end with this train, or with
+   * one change where that brings him there first. Null when this train is of no use for him.
+   */
+  const rest = (r: Run, i: number, dir: Dir): Option | null => {
+    const to: StationCode = dir === 'home' ? 'KLMG' : 'DIGH', begin: StationCode = dir === 'home' ? 'DIGH' : 'KLMG', index = (code: StationCode) => r.stops.findIndex((s) => s.code === code);
+    // The time of his own station is the one he knows the train by.
+    const own = index(begin), from = own >= 0 && own <= i ? begin : r.stops[i]!.code, late = delay(r, from).delay, gap = Math.max(5, a.settings.changeMin);
+    const end = index(to);
+    if (end > i) return option(dir, r.startsAt === from ? 'seat' : 'direct', [{ run: r, from, to }]);
+    // To the station where his seat trains start, or home with a change on the way. To office only Nerul is a change he knows.
+    const start: StationCode = dir === 'home' ? 'TNA' : 'PNVL', s = index(start);
+    if (s > i && s === r.stops.length - 1) {
+      if (own < 0 || own > i) return null;
+      const second = connect(r, from, start, to);
+      return second ? option(dir, 'seat', [{ run: r, from, to: start }, { run: second, from: start, to }]) : null;
+    }
+    if (r.trip.direction !== (dir === 'home' ? 'down' : 'up')) return null;
+    let best: { o: Option; home: number } | undefined;
+    for (const x of r.stops.slice(i + 1)) {
+      if (dir === 'office' && x.code !== 'NEU') continue;
+      const second = firsts(x.code, to, x.arr + late + gap, (y) => y !== r && stopAt(y, x.code)!.dep >= x.arr + gap)[0];
+      if (!second) continue;
+      const home = stopAt(second, to)!.arr + delay(second, x.code).delay;
+      if (!best || home <= best.home) best = { home, o: option(dir, dir === 'office' && second.startsAt === x.code ? 'nerul' : 'via', [{ run: r, from, to: x.code }, { run: second, from: x.code, to }]) };
+    }
+    return best?.o ?? null;
+  };
+
   /** Direct trains that were due in the last minutes and that nobody has reported: gone, or late and still coming. */
   const unsure = (dir: Dir, from: StationCode, to: StationCode, at: number, minutes: number): Option[] =>
     serving(a.tt, a.date, from, to).filter((r) => {
@@ -104,7 +133,7 @@ export function finder(a: { tt: Timetable; date: string; settings: Settings; liv
       return !r.hidden && !skip.has(r.trip.id) && dep < at && dep >= at - minutes && delay(r, from).source === 'none';
     }).map((run) => option(dir, 'direct', [{ run, from, to }]));
 
-  return { viaStart, single, viaEnd, unsure, effDep };
+  return { viaStart, single, viaEnd, unsure, rest, effDep };
 }
 
 /** office or home time, with delays when we know them */

@@ -1,6 +1,6 @@
 /** Evening: "I'm leaving", the two ways home, and the calm end of a trip. Also the off states. */
 import { eveningOptions, evaluate, fmt, holidayOn, isOnDay, leaveByList, recordFrom, stationName, usualPlan, type EvalLeg, type Evaluation, type Leg, type Option, type Via } from '../core/index.ts';
-import { atStation, cancelTrip, closeReached, leaveNow, openPage, openSheet, REMIND_MIN, setSchedule, take, toggleReminder } from '../state/actions.ts';
+import { atStation, cancelTrip, closeReached, leaveNow, openAboard, openPage, openSheet, REMIND_MIN, setSchedule, take, toggleReminder } from '../state/actions.ts';
 import { addDays, dayIsOn, prefs, useApp, type State, type Trip } from '../state/store.ts';
 import { Cards, LineLate } from './Cards.tsx';
 import { Bell, Card, Hero, Line, Title } from './kit.tsx';
@@ -16,7 +16,10 @@ export function Leave() {
       <section className="leavehero">
         <div><h1>Going home?</h1><p>Tap when you walk out of office. The walk to Digha Gaon is counted as {s.settings.digToOfficeMin} min.</p></div>
         <button type="button" className="btn white" onClick={leaveNow}>I’m leaving</button>
-        <button type="button" className="btn ghost here" onClick={atStation}>I’m at the station</button>
+        <div className="btns">
+          <button type="button" className="btn ghost here" onClick={atStation}>I’m at the station</button>
+          <button type="button" className="btn ghost here" onClick={() => openAboard('home')}>I’m in a train</button>
+        </div>
       </section>
       <Cards where="below" view="leave" />
       {rows.length > 0 && (
@@ -61,7 +64,10 @@ export function PickHome() {
       {faster > SEAT_FIRST_MAX && seat}
       {!r.seat && !r.direct && !r.via.length && <p className="note">No more trains to Khandeshwar in the timetable for today.</p>}
       {r.via.length > 0 && <Card gap="t12" title="With a change on the way">{r.via.map((v) => <ViaLine key={v.option.id} v={v} ev={ev(v.option)} />)}</Card>}
-      <button type="button" className="btn plain foot" onClick={() => openSheet({ name: 'tell' })}>Tell someone</button>
+      <div className="feet">
+        <button type="button" className="btn plain" onClick={() => openAboard('home')}>I’m in a train</button>
+        <button type="button" className="btn plain" onClick={() => openSheet({ name: 'tell' })}>Tell someone</button>
+      </div>
     </>
   );
 }

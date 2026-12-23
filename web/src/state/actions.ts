@@ -1,11 +1,11 @@
 /** What his taps do. Planning is always asked from core. */
 import {
-  bestMorning, chooseOption, eveningOptions, fmt, holidayOn, isOnDay, makeBackup, missedCurrent, morningOptions, readBackup, setSameTrain, setSeat, startHome, startOffice, stationName,
-  type Backup, type Contact, type DayMark, type Days, type LeaveBy, type Leg, type Option, type SameTrainAnswer, type SeatAnswer, type Settings,
+  bestMorning, chooseOption, eveningOptions, fmt, holidayOn, isOnDay, makeBackup, missedCurrent, morningOptions, readBackup, setSameTrain, setSeat, startAboard, startHome, startOffice, stationName,
+  type Backup, type Contact, type DayMark, type Days, type Dir, type Guess, type LeaveBy, type Leg, type Option, type SameTrainAnswer, type SeatAnswer, type Settings, type Where,
 } from '../core/index.ts';
 import { native, save } from '../bridge.ts';
 import { readSettings } from './saved.ts';
-import { addDays, commit, ctxOf, dayIsOn, getState, isOn, stillThere, tripOf, type Page, type Session, type SheetName, type State, type Tab, type Update, type UpdateInfo } from './store.ts';
+import { addDays, clockMs, commit, ctxOf, dayIsOn, getState, isOn, stillThere, tripOf, type Page, type Session, type SheetName, type State, type Tab, type Update, type UpdateInfo } from './store.ts';
 
 const buzz = () => { if (getState().settings.vibrate) native().vibrate(10); };
 
@@ -162,6 +162,17 @@ export function answerSameTrain(a: NonNullable<SameTrainAnswer>, station: string
   commit({ session: setSameTrain(s.session, a) as Session, learn, snack: snack(a === 'same' ? `${stationName(station)}: same train` : `${stationName(station)}: changed train`, s) });
 }
 export function leaveNow() { buzz(); commit({ session: startHome(ctxOf()), snack: null, remind: null }); }
+/** "I'm in a train": he names a station, the app names the trains it can be. */
+export const openAboard = (dir: Dir) => openPage({ name: 'aboard', dir, where: 'last' });
+export const setAboard = (p: { dir?: Dir; where?: Where; station?: string }) => { const page = getState().page; if (page?.name === 'aboard') commit({ page: { ...page, station: undefined, ...p } }); };
+export function board(g: Guess) {
+  const s = getState(), told = g.source === 'station' ? g.tripId : null, ms = clockMs(s.test);
+  buzz();
+  commit({
+    session: startAboard(ctxOf(s), g.option, told), page: null, sheet: null, tab: 'today', remind: null, snack: snack('Your trip starts here', s),
+    ...(told ? { live: { ...s.live, [told]: { tripId: told, ok: true, told: true, delayMin: g.delay, updatedAt: ms, fetchedAt: s.live[told]?.fetchedAt ?? 0 } } } : {}),
+  });
+}
 /** "I'm at Digha Gaon": no walk is counted, so a train that comes this minute is on the list too. */
 export function atStation() { buzz(); commit({ session: startHome(ctxOf(), true), snack: null, remind: null }); }
 /** "Leave by 6:11": one alert 10 minutes before, for today only. A second tap takes it away. */

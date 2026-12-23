@@ -14,7 +14,9 @@ export { eveningOptions, seatTrainsHome, leaveByList } from './evening.ts';
 export { effectiveDelay } from './delays.ts';
 export { evaluate } from './evaluate.ts';
 export { stepsFor, phase, rideStops } from './steps.ts';
-export { startOffice, startHome, chooseOption, missedCurrent, tick, choicesFor, ifMissed, setSeat, setSameTrain, recordFrom } from './session.ts';
+export { startOffice, startHome, startAboard, chooseOption, missedCurrent, tick, choicesFor, ifMissed, setSeat, setSameTrain, recordFrom } from './session.ts';
+export { guessTrains, wayStations } from './aboard.ts';
+export type { Guess, Where } from './aboard.ts';
 export { parseLive, liveTargets, lateCandidates, nextPollMs } from './live.ts';
 export { watchPlanFor, watchWeek } from './watch.ts';
 // V2

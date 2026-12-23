@@ -42,6 +42,11 @@ export function startOffice(ctx: Ctx & { followRoutine?: boolean }): Session {
 /** He tapped "I'm leaving", or with `here` "I'm at Digha Gaon". option is null until chooseOption(). */
 export function startHome(c: Ctx, here = false): Session { return here ? { ...blank(c, 'home'), here } : blank(c, 'home'); }
 
+/** He is in this train now. */
+export function startAboard(c: Ctx, option: Option, told: string | null): Session {
+  return chooseOption({ ...blank(c, option.dir), here: true, ...(told ? { told } : {}) }, option, c.now);
+}
+
 /** He picked a way. Picking the plan he already has keeps it, even when the change looks too short. */
 export function chooseOption(s: Session, option: Option, now?: number): Session {
   const { from: _from, keep: _keep, walk: _walk, ...rest } = s;

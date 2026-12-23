@@ -199,6 +199,12 @@ button.line:active { background: var(--press); }
 .leavehero .btn { min-height: 84px; border-radius: 16px; font-size: 1.75rem; line-height: 2.125rem; }
 .leavehero .btn.here { min-height: 56px; margin-top: -4px; font-size: 1.125rem; line-height: 1.5rem; }
 .btn.foot.gapb { margin-bottom: 12px; }
+.leavehero .btns { margin-top: -4px; }
+.leavehero .btns .here { margin-top: 0; padding: 0 10px; font-size: 1.0625rem; }
+.pad { margin: 0 16px 12px; }
+.stations { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 16px; }
+.stations button { flex: 1 1 auto; min-height: 48px; padding: 0 14px; border-radius: 12px; background: var(--card); color: var(--ink); font-size: 1rem; line-height: 1.25rem; font-weight: 600; transition: transform .12s var(--ease); }
+.stations button:active { transform: scale(.97); }
 
 /* permission card */
 .perm { margin: 0 16px 12px; background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

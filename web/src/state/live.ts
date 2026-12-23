@@ -3,7 +3,7 @@
  * the trains of his plan once a minute, the lines every 10 minutes, his place once per train and only if he wants that.
  */
 import {
-  healthAfter, judgePlace, lateCandidates, lineSample, liveTargets, neighbours, nextPollMs, parseLive, parseNews, placeCheckDue, trainsRunningNow, withSample,
+  guessTrains, healthAfter, judgePlace, lateCandidates, lineSample, liveTargets, neighbours, nextPollMs, parseLive, parseNews, placeCheckDue, trainsRunningNow, withSample,
   type LineInfo, type LiveMap, type LiveTrain, type Option, type PlaceCheck, type Timetable,
 } from '../core/index.ts';
 import { httpGet, locate } from '../bridge.ts';
@@ -18,6 +18,8 @@ export async function askLive(t: Target): Promise<LiveTrain> {
 }
 
 function targetsOf(s: State): Target[] {
+  // He is looking for the train he is in: the ones it can be by the timetable.
+  if (s.page?.name === 'aboard' && isOn(s)) return s.page.station ? guessTrains({ ...ctxOf(s), live: undefined, dir: s.page.dir, where: s.page.where, station: s.page.station }).map((g) => ({ tripId: g.tripId, line: g.line })) : [];
   if (!s.session || s.session.done || !isOn(s)) return [];
   const trip = tripOf(s);
   if (trip) return liveTargets(trip.session, trip.option, trip.ev, s.now);
@@ -27,7 +29,7 @@ function targetsOf(s: State): Target[] {
     .filter((t) => !seen.has(t.tripId) && seen.add(t.tripId)).slice(0, 10);
 }
 
-const sessionKey = (s: State) => (s.session ? `${s.session.date}|${s.session.dir}|${s.session.startedAt}` : '');
+const sessionKey = (s: State) => (s.session ? `${s.session.date}|${s.session.dir}|${s.session.startedAt}` : 'none');
 const idsOf = (t: Target[]) => t.map((x) => x.tripId).join();
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** `wanted`: the trains of the last round. `notBefore`: the site asked for a break (429). */

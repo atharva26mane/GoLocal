@@ -4,6 +4,7 @@ import {
   choicesFor, daySettings, evaluate, ifMissed, isOnDay, localDate, minutesOf, noSign, phase, recordFrom, seedTimetable, startOffice, tick, travelled, watchWeek,
   type Backup, type Contact, type Ctx, type Days, type Evaluation, type Health, type Leg, type LineInfo, type LiveMap, type Option, type Phase, type PlaceCheck, type Reminder, type Session as CoreSession, type Settings, type Timetable, type TodayOverride, type TripChange, type TripRecord,
 } from '../core/index.ts';
+import type { Dir, Where } from '../core/index.ts';
 import { native, save } from '../bridge.ts';
 import {
   readAsked, readContacts, readDays, readHealth, readLearn, readNoticeSeen, readPlaces, readRemind, readSession, readSettings, readSync, readTimetable, readToday, readTrips, readUpdate,
@@ -24,7 +25,7 @@ export interface Update { day: string; info: UpdateInfo | null; busy?: boolean; 
 export type Tab = 'today' | 'trips' | 'settings';
 export type SettingsPage = 'works' | 'alerts' | 'location' | 'rules' | 'messages' | 'timetable' | 'backup' | 'update' | 'battery' | 'check';
 /** `up`: the page he came from, for the back button. */
-export type Page = ({ name: 'platforms'; station?: string } | { name: 'others'; tripId: string } | { name: 'live' | 'test' | 'changes' | 'days' | SettingsPage }) & { up?: Page };
+export type Page = ({ name: 'platforms'; station?: string } | { name: 'others'; tripId: string } | { name: 'aboard'; dir: Dir; where: Where; station?: string } | { name: 'live' | 'test' | 'changes' | 'days' | SettingsPage }) & { up?: Page };
 export type SheetName =
   | { name: 'trip'; id: string } | { name: 'notOnTrain' }
   | { name: 'day'; date: string } | { name: 'contact'; id: Contact['id'] } | { name: 'restore'; backup: Backup }
@@ -115,6 +116,13 @@ function keepArrived(s: State, session: Session | null): LiveMap {
   return live;
 }
 
+/** The train he said he is in sends no report: its delay stays the one worked out from the station he named. */
+function keepTold(s: State, session: Session, live: LiveMap): LiveMap {
+  const id = session.told, d = id && session.delays?.[id], l = id ? live[id] : undefined, ms = clockMs(s.test);
+  if (!id || d == null || typeof d !== 'number' || (l?.ok && ms - (l.updatedAt ?? 0) <= (l.told ? 60000 : 5 * 60000))) return live;
+  return { ...live, [id]: { tripId: id, fetchedAt: l?.fetchedAt ?? 0, ok: true, told: true, delayMin: d, updatedAt: ms } };
+}
+
 /** The last minute something happened in a trip for which he has no train now. */
 const lastMove = (x: Session) => Math.max(x.startedAt, x.chosenAt ?? 0, ...(x.missedLegs ?? []).map((l) => l.dep));
 
@@ -143,7 +151,7 @@ function settle(s: State): State {
       if (!fresh.done) session = fresh;
     }
     if (session && !session.done) {
-      live = keepArrived(s, session);
+      live = keepTold(s, session, keepArrived(s, session));
       const next: Session = tick(session, { ...c, live });
       // He was still at the station and never got in: nothing to save.
       if (next.done && next.option && travelled(next, s.places))

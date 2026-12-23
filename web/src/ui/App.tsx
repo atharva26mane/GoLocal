@@ -1,8 +1,9 @@
 import { Component, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { save } from '../bridge.ts';
 import { stationName } from '../core/index.ts';
-import { cancelTrip, closeSheet, goBack, goTab, missed, stillAtStart, undo } from '../state/actions.ts';
+import { cancelTrip, closeSheet, goBack, goTab, missed, openAboard, stillAtStart, undo } from '../state/actions.ts';
 import { tripOf, useApp, type Page, type Tab } from '../state/store.ts';
+import { Aboard } from './Aboard.tsx';
 import { LineSheet } from './Cards.tsx';
 import { Days, DaySheet } from './Days.tsx';
 import { Sheet } from './kit.tsx';
@@ -40,6 +41,7 @@ function PageView({ page }: { page: Page }) {
   switch (page.name) {
     case 'platforms': return <Platforms station={page.station} />;
     case 'others': return <Others tripId={page.tripId} />;
+    case 'aboard': return <Aboard dir={page.dir} where={page.where} station={page.station} />;
     case 'live': return <LiveCheck />;
     case 'test': return <TestTime />;
     case 'changes': return <Changes onBack={goBack} />;
@@ -131,6 +133,7 @@ function WhereSheet() {
           {station}
         </>
       )}
+      <button type="button" className="btn line" onClick={() => openAboard(t.option.dir)}>In another train</button>
       <button type="button" className="btn plain" onClick={closeSheet}>Close</button>
     </Sheet>
   );

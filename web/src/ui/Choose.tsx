@@ -1,7 +1,7 @@
 /** He has to pick: the train is late, he missed it, or nothing reaches the office in time. */
 import { choicesFor, effectiveDelay, evaluate, fmt, mapsUrl, runsOn, stationName, type Option } from '../core/index.ts';
 import { native } from '../bridge.ts';
-import { cancelTrip, keepPlan, openSheet, take } from '../state/actions.ts';
+import { cancelTrip, keepPlan, openAboard, openSheet, take } from '../state/actions.ts';
 import { choicesOf, ctxOf, prefs, tripOf, useApp, type State } from '../state/store.ts';
 import { Cards } from './Cards.tsx';
 import { Card, cx } from './kit.tsx';
@@ -59,7 +59,10 @@ export function Choose() {
       {(allLate || (!home && !list.length)) && <CabCard />}
       {home && !list.length && <button type="button" className="btn plain foot" onClick={cancelTrip}>Stop this trip</button>}
       {lateFirst && <button type="button" className="btn plain foot" onClick={keepPlan}>Stay on the {fmt(lateFirst.legs[0]!.dep)} plan</button>}
-      <button type="button" className="btn plain foot" onClick={() => openSheet({ name: 'tell' })}>Tell someone</button>
+      <div className="feet">
+        <button type="button" className="btn plain" onClick={() => openAboard(session.dir)}>I’m in a train</button>
+        <button type="button" className="btn plain" onClick={() => openSheet({ name: 'tell' })}>Tell someone</button>
+      </div>
     </>
   );
 }

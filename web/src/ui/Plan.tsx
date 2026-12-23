@@ -1,6 +1,6 @@
 /** Waiting, changing and walking: the big next step, the list of steps and the other ways. */
 import { fmt, sideTrain, stationName, stepsFor } from '../core/index.ts';
-import { answerSameTrain, cancelTrip, leftHome, missed, openSheet, take, takeInstead } from '../state/actions.ts';
+import { answerSameTrain, cancelTrip, leftHome, missed, openAboard, openSheet, take, takeInstead } from '../state/actions.ts';
 import { backupsOf, prefs, useApp, type Trip } from '../state/store.ts';
 import { Cards } from './Cards.tsx';
 import { Card, Hero, Line, PlatformBadge } from './kit.tsx';
@@ -109,6 +109,7 @@ export function Plan({ trip }: { trip: Trip }) {
       <div className="feet">
         <button type="button" className="btn plain" onClick={() => openSheet({ name: 'tell' })}>Tell someone</button>
         {home && waiting && <button type="button" className="btn plain" onClick={cancelTrip}>{first.from === 'DIGH' ? 'Not leaving now' : 'Stop this trip'}</button>}
+        {!home && waiting && <button type="button" className="btn plain" onClick={() => openAboard('office')}>I’m in another train</button>}
         {(phase === 'ride1' || phase === 'change') && (
           <button type="button" className="btn plain" onClick={() => openSheet({ name: 'notOnTrain' })}>{phase === 'change' ? `Not at ${stationName(last.from)}?` : 'Not on this train?'}</button>
         )}

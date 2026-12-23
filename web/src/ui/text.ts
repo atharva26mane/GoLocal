@@ -43,6 +43,7 @@ export function liveText(leg: Leg, e: EvalLeg, live: LiveTrain | undefined, tt: 
     const first = tt.trips.find((t) => t.id === e.behind)?.stops.find((s) => s[0] === leg.from)?.[1];
     return `Behind the late ${first != null ? fmt(first) : 'train'}, so ${lateText(e.delay)}`;
   }
+  if (live?.told) return `By your station, ${lateText(e.delay)}`;
   const where = live && whereIs(live);
   return where ? `Now ${where}${withLate ? `, ${lateText(e.delay)}` : ''}` : cap(lateText(e.delay));
 }
