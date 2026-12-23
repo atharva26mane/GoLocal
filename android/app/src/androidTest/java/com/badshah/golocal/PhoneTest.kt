@@ -312,9 +312,13 @@ class PhoneTest {
         // Tapping it opens the app.
         // A real tap: Android refuses to open a screen when the app itself sends this from the background.
         notes.cancel(Notifier.ID_STEP)
-        device.openNotification()
         val row = device.findObject(UiSelector().text(lost.title))
-        assertTrue("the alert is in the list", row.waitForExists(15_000))
+        // The slow emulator sometimes ignores the first try, when the list is still closing from the picture above.
+        val listed = (1..4).any {
+            device.openNotification()
+            row.waitForExists(6_000)
+        }
+        assertTrue("the alert is in the list", listed)
         SystemClock.sleep(1000)
         row.click()
         waitFor("the app opens") { Events.visible }
