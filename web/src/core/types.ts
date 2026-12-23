@@ -24,6 +24,36 @@ export interface Settings {
   seatExtraMaxMin: number; // 20 (morning)
   alerts: boolean; vibrate: boolean;
   officePlace: string;     // text for Google Maps
+  // ---- V2 ----
+  /** minutes before the first train that the morning window opens. 18 => 7:05 for the 7:23 */
+  wakeBeforeMin: number;
+  /** nothing runs after this in the morning. 570 = 9:30 */
+  morningUntil: number;
+  /** second alert so many minutes after the first, 0 = off */
+  lastCallMin: number;
+  lockStep: boolean;
+  location: 'off'|'open'|'always';
+  /** 'YYYY-MM-DD' or '' */
+  passUntil: string;
+}
+export type DayKind = 'leave'|'holiday'|'work';
+export interface DayMark { kind: DayKind; officeBy?: number }
+export type Days = Record<string, DayMark|undefined>;
+export interface Holiday { date: string; name: string; approx?: boolean }
+export interface Health { lastOkDay: string|null; badDays: string[]; /** rounds of today */ day?: string; tried?: number; ok?: number }
+export interface PlaceCheck { date: string; tripId: string; station: StationCode; result: 'left'|'still'|'unknown'; at: number /* minutes */; answer?: 'on'|'missed' }
+export interface Wake { at: number; why: 'leave'|'last-call'|'check'|'step'|'place'|'day'|'reminder'|'boot'; net: number; ms: number }
+export interface Reminder { date: string; at: number; leaveBy: number; seatDep: number; home: number }
+export interface Contact { id: 'office'|'home'|'friend'; name: string; phone: string }
+export interface LineInfo {
+  /** epoch ms of the status, 0 when there is none */
+  at: number;
+  /** minutes late, null = not known. up = Panvel to CSMT, down = CSMT to Panvel */
+  harbourUp: number|null; harbourDown: number|null; thane: number|null;
+  level: 'ok'|'slow'|'bad'|'unknown';
+  stopped?: boolean;
+  notices: { id: string; title: string; text: string }[];
+  fetchedAt: number;
 }
 export interface TodayOverride { date: string /* YYYY-MM-DD local */; mode: 'on'|'off' }
 
@@ -104,3 +134,35 @@ export interface WatchPlan {
   changeMin: number; lateAlertMin: number; leaveLeadMin: number; alerts: boolean; vibrate: boolean;
   walkEndMin: number; endName: string; // "office" | "home"
 }
+
+export interface WatchLeg {
+  tripId: string; line: string; from: StationCode; to: StationCode; dep: number; arr: number;
+  /** minute this train starts its run, null when not known */
+  runStart?: number|null;
+  startsHere?: boolean; terminus?: StationCode|null;
+  /** trains before and behind it, to tell "no sign of your train" (feature 2) */
+  near?: { tripId: string; line: string; runStart: number }[];
+}
+export interface WatchDay {
+  date: string|null;                // null = routine
+  on: boolean;
+  dir: Dir; legs: WatchLeg[];
+  /** morning: next way when the first train is missed, for the last call */
+  next?: { dep: number; to: StationCode }|null;
+  /** trans trains running at the first check, to judge the Thane line */
+  sample: { tripId: string; line: string }[];
+  leaveAt: number|null;             // minute of the leave-home alert (null: none)
+  windowFrom: number; windowUntil: number;
+  reachPlace: number;               // timetable minute at office / home
+  /** extra sentences for the leave alert, e.g. "Today is Christmas." "Your train pass ends on Monday." */
+  extra: string[];
+  holiday?: string|null;
+  /** why it is off, for the widget */
+  offText?: string|null;
+}
+export interface WatchWeek {
+  v: 2; days: WatchDay[]; routine: WatchDay;
+  changeMin: number; lateAlertMin: number; leaveLeadMin: number; lastCallMin: number; alerts: boolean; vibrate: boolean;
+  lockStep: boolean; location: 'off'|'open'|'always'; walkEndMin: { office: number; home: number };
+}
+export interface Backup { app: 'GoLocal'; v: 1; savedAt: string; settings: Settings; trips: TripRecord[]; learn: Record<string, { same: number; changed: number }>; days: Days; contacts: Contact[]; asked: Record<string, true> }

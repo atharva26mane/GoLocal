@@ -12,10 +12,11 @@ import java.util.zip.GZIPInputStream
 /** [status] 0 means: no internet, too slow, or an address that is not allowed. */
 class HttpReply(val status: Int, val body: String, val etag: String?)
 
-/** Plain GET requests to the one allowed site. No cookies, no log-in, never a redirect to another host. */
+/** Plain GET requests to the allowed address only. No cookies, no log-in, never a redirect to another host. */
 class SafeHttp(
     private val userAgent: String,
     private val maxBytes: Long = MAX_BYTES,
+    private val accept: String = "application/json",
     private val allowed: (URI) -> Boolean = ::isTimetableSite,
 ) {
     fun text(url: String, timeoutMs: Int): HttpReply = try {
@@ -40,7 +41,7 @@ class SafeHttp(
                 connection.readTimeout = left
                 connection.useCaches = false
                 connection.setRequestProperty("User-Agent", userAgent)
-                connection.setRequestProperty("Accept", "application/json")
+                connection.setRequestProperty("Accept", accept)
                 connection.setRequestProperty("Accept-Encoding", "gzip")
                 if (ifNoneMatch != null) connection.setRequestProperty("If-None-Match", ifNoneMatch)
                 val status = connection.responseCode

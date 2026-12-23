@@ -7,9 +7,9 @@ import '@fontsource/barlow-condensed/latin-700.css';
 import './styles/app.css';
 import { createRoot } from 'react-dom/client';
 import { native, onNative } from './bridge.ts';
-import { goBack, goTab, say, syncFinished } from './state/actions.ts';
-import { pollNow, startLive } from './state/live.ts';
-import { clockTick, commit, getState, readPerms, reloadFromPhone } from './state/store.ts';
+import { goBack, goTab, gotFile, gotUpdate, lookForUpdate, missedTrain, openSheet, say, syncFinished } from './state/actions.ts';
+import { news, startLive, wakeUp } from './state/live.ts';
+import { clockMs, clockTick, commit, getState, onCommit, readPerms, reloadFromPhone } from './state/store.ts';
 import { startTheme } from './state/theme.ts';
 import { App, Safe } from './ui/App.tsx';
 
@@ -17,18 +17,34 @@ startTheme();
 commit({});
 startLive();
 
-// One clock for the whole app. The screens change only when the minute does.
-let clock: ReturnType<typeof setInterval> | undefined;
-const runClock = () => { clearInterval(clock); if (!document.hidden) { clockTick(); clock = setInterval(clockTick, 1000); } };
-document.addEventListener('visibilitychange', runClock);
+// One clock for the whole app, once a minute, and none while nobody looks at it.
+let clock: ReturnType<typeof setTimeout> | undefined;
+function runClock() {
+  clearTimeout(clock);
+  if (document.hidden) return;
+  clockTick();
+  clock = setTimeout(runClock, 60000 - (clockMs() % 60000));
+}
+document.addEventListener('visibilitychange', () => { runClock(); if (!document.hidden) lookForUpdate(false); });
+onCommit((s, prev) => { if (s.test?.offset !== prev.test?.offset) runClock(); });
 runClock();
+lookForUpdate(false);
 
 onNative((name, data) => {
   switch (name) {
-    case 'resume': reloadFromPhone('all'); pollNow(); break;
+    case 'resume': reloadFromPhone('all'); runClock(); wakeUp(); break;
     case 'today': reloadFromPhone('today'); break;
     case 'permissions': commit({ perms: readPerms() }); break;
-    case 'open': goTab('today'); break;
+    case 'open': {
+      const o = data as { screen?: string; do?: string; tripId?: string } | null;
+      reloadFromPhone('all');
+      goTab(o?.screen === 'settings' ? 'settings' : 'today');
+      if (o?.screen === 'line') { openSheet({ name: 'line' }); if (!getState().line) void news(true); }
+      if (o?.do === 'missed' && o.tripId) missedTrain(String(o.tripId));
+      break;
+    }
+    case 'file': gotFile(data as { ok?: boolean }); break;
+    case 'update': gotUpdate(data as { available?: boolean }); break;
     case 'back': if (!goBack()) native().exit(); break;
     case 'timetable': {
       const asked = getState().syncing, r = data as { ok?: boolean; updated?: boolean } | null;

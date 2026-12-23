@@ -1,7 +1,8 @@
 name: build
 
-# Builds the app, tests it on an emulator, and puts everything (APK, logs, test results, screenshots, live answers) on
+# Builds the app, tests it on two emulators, and puts everything (APK, logs, test results, screenshots, live answers) on
 # the branch "build-output" as one commit. Read it with: git fetch origin build-output
+# When the build and the tests on Android 14 are green, the app goes to the branch "release", where the phone finds it.
 
 on:
   push:
@@ -101,7 +102,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           KEYSTORE_PASSWORD: ${{ secrets.GOLOCAL_KEYSTORE_PASSWORD }}
-        run: bash tools/ci/publish.sh "BUILT, the emulator test is not finished yet"
+        run: bash tools/ci/publish.sh "BUILT, the emulator tests are not finished yet"
       - name: Hand over to the emulator job
         if: always()
         uses: actions/upload-artifact@v7
@@ -119,10 +120,25 @@ jobs:
           ! head -1 out/STATUS.txt | grep -q FAILED
 
   emulator:
+    name: emulator (Android API ${{ matrix.api }})
     needs: build
     if: ${{ !cancelled() && needs.build.outputs.test-apks == 'yes' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
+    # API 36 is Android 16, as on his phone. That system image is new, so a problem there is shown but stops nothing.
+    continue-on-error: ${{ matrix.soft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 34
+            soft: false
+          - api: 36
+            soft: true
+    env:
+      GOLOCAL_OUT: ${{ github.workspace }}/emulator
+      GOLOCAL_API: ${{ matrix.api }}
+      GOLOCAL_SOFT: ${{ matrix.soft && '--soft' || '' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -136,10 +152,11 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          mkdir -p "$GOLOCAL_OUT"
       - name: Test on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -148,9 +165,66 @@ jobs:
           script: bash tools/ci/emulator.sh
       - name: Say so when the emulator did not even start
         if: always()
-        run: grep -q "emulator-tests" out/summary.txt || echo "FAILED emulator did not start, see the run on GitHub" >> out/summary.txt
-      - name: Publish
+        run: |
+          touch "$GOLOCAL_OUT/summary.txt"
+          if ! grep -q "emulator-$GOLOCAL_API-tests" "$GOLOCAL_OUT/summary.txt"; then
+            echo "FAILED emulator-$GOLOCAL_API${GOLOCAL_SOFT:+ (may fail)}, it did not start, see the run on GitHub" >> "$GOLOCAL_OUT/summary.txt"
+          fi
+      - name: Hand over the results
         if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: emulator-${{ matrix.api }}
+          retention-days: 5
+          include-hidden-files: true
+          path: emulator
+
+  results:
+    needs: [build, emulator]
+    if: ${{ !cancelled() && needs.build.outputs.test-apks == 'yes' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+          path: .
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: emulator-*
+          path: parts
+      - name: Put the parts together
+        run: |
+          mkdir -p "$GOLOCAL_OUT/logs"
+          for part in parts/emulator-*; do
+            [ -d "$part" ] || continue
+            cat "$part/summary.txt" >> "$GOLOCAL_OUT/summary.txt"
+            rm -f "$part/summary.txt"
+            cp -R "$part/." "$GOLOCAL_OUT/"
+          done
+      - name: Publish
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash tools/ci/publish.sh "OK"
+
+  # Only after everything is green. The phone looks here when he taps "Check for update".
+  release:
+    needs: [build, emulator]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.emulator.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+          path: .
+      - name: Release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash tools/ci/release.sh

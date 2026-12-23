@@ -120,6 +120,84 @@ class JsonIn(private val input: Reader) {
         expectEnd()
     }
 
+    /**
+     * The whole text must be one object. The items of the list called [list] are read, handed over and forgotten one by
+     * one, and of each item only the values called in [keep] are kept. Everything else is passed over without being
+     * stored: the news of the train site carries whole web pages and pictures.
+     */
+    fun forEachItemOf(list: String, keep: Set<String>, onItem: (JsonMap) -> Unit) {
+        if (skipSpace() != '{'.code) throw bad("an object was expected")
+        eachMember { name ->
+            val first = skipSpace()
+            if (name == list && first == '['.code) {
+                eachElement { start ->
+                    if (start != '{'.code) {
+                        skip(start, 2)
+                    } else {
+                        val item = LinkedHashMap<String, Any?>()
+                        eachMember { key ->
+                            val c = skipSpace()
+                            if (key in keep) item[key] = value(c, 3) else skip(c, 3)
+                        }
+                        onItem(item)
+                    }
+                }
+            } else {
+                skip(first, 1)
+            }
+        }
+        expectEnd()
+    }
+
+    /** After the opening bracket. [onMember] must read the value. */
+    private inline fun eachMember(onMember: (String) -> Unit) {
+        var c = skipSpace()
+        if (c == '}'.code) return
+        while (true) {
+            if (c != '"'.code) throw bad("a name was expected")
+            val name = readText()
+            if (skipSpace() != ':'.code) throw bad("a colon was expected")
+            onMember(name)
+            c = skipSpace()
+            if (c == '}'.code) return
+            if (c != ','.code) throw bad("a comma was expected")
+            c = skipSpace()
+        }
+    }
+
+    /** After the opening bracket. [onElement] gets the first character and must read the rest of the value. */
+    private inline fun eachElement(onElement: (Int) -> Unit) {
+        var c = skipSpace()
+        if (c == ']'.code) return
+        while (true) {
+            onElement(c)
+            c = skipSpace()
+            if (c == ']'.code) return
+            if (c != ','.code) throw bad("a comma was expected")
+            c = skipSpace()
+        }
+    }
+
+    /** Reads a value and forgets it. */
+    private fun skip(first: Int, depth: Int) {
+        if (depth > MAX_DEPTH) throw bad("nested too deeply")
+        when (first) {
+            '{'.code -> eachMember { skip(skipSpace(), depth + 1) }
+            '['.code -> eachElement { skip(it, depth + 1) }
+            '"'.code -> skipText()
+            else -> value(first, depth)
+        }
+    }
+
+    private fun skipText() {
+        while (true) {
+            val c = next()
+            if (c == END) throw bad("the text stops too early")
+            if (c == '"'.code) return
+            if (c == '\\'.code && next() == END) throw bad("the text stops too early")
+        }
+    }
+
     private fun expectEnd() {
         if (skipSpace() != END) throw bad("extra text after the end")
     }

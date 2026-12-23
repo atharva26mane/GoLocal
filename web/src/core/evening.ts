@@ -1,8 +1,9 @@
 /** Ways home (rules 8 to 10). */
-import type { Option, Settings, Timetable } from './types.ts';
-import type { EveningArgs, EveningResult, SeatTrainHome } from './params.ts';
+import type { Days, Option, Settings, Timetable } from './types.ts';
+import type { EveningArgs, EveningResult, LeaveBy, SeatTrainHome } from './params.ts';
+import { mayNotRun } from './rules.ts';
 import { finder, firstDep, reachOf } from './options.ts';
-import { runsOf, serves, stopAt } from './runs.ts';
+import { runsOf, serves, serving, stopAt } from './runs.ts';
 
 /** minutes he needs from the station gate to the platform: at least 3, better 5 */
 const PLATFORM_MIN = 3, PLATFORM_GOOD = 5;
@@ -46,4 +47,19 @@ export function seatTrainsHome(a: { tt: Timetable; date: string; from: number; s
     .filter((r) => !r.hidden && r.startsAt === 'TNA' && serves(r, 'TNA', 'DIGH') && serves(r, 'DIGH', 'KLMG') && stopAt(r, 'TNA')!.dep >= a.from)
     .map((r) => ({ tripId: r.trip.id, depThane: stopAt(r, 'TNA')!.dep, depDigha: stopAt(r, 'DIGH')!.dep, atKhandeshwar: stopAt(r, 'KLMG')!.arr }))
     .sort((x, y) => x.depThane - y.depThane);
+}
+
+/** "Leave by 6:11 for the 6:34 seat train": the last minute he can walk out of office, for every train that starts at Thane. */
+export function leaveByList(a: { tt: Timetable; date: string; from: number; settings: Settings; days?: Days }): LeaveBy[] {
+  const { settings } = a, gap = Math.max(5, settings.changeMin), out: LeaveBy[] = [];
+  const hops = serving(a.tt, a.date, 'DIGH', 'TNA').filter((r) => !r.hidden && !mayNotRun(r.trip));
+  for (const t of seatTrainsHome({ ...a, from: 0 })) {
+    const hop = hops.findLast((r) => r.trip.id !== t.tripId && stopAt(r, 'TNA')!.arr + gap <= t.depThane);
+    if (!hop) continue;
+    const hopDep = stopAt(hop, 'DIGH')!.dep, leaveBy = hopDep - settings.digToOfficeMin - PLATFORM_MIN;
+    // Two trains for the same minute: the first one brings him home earlier.
+    if (leaveBy < a.from || out.some((x) => x.leaveBy === leaveBy)) continue;
+    out.push({ leaveBy, hopDep, seatDep: t.depThane, seatTripId: t.tripId, home: t.atKhandeshwar + settings.homeWalkMin });
+  }
+  return out;
 }

@@ -1,6 +1,7 @@
 /** The list of steps on the main screen, and where he is in it (rule 16). */
-import type { LiveMap, Option, Session, Settings, Step, StepId, Timetable } from './types.ts';
+import type { Days, LiveMap, Option, Session, Settings, Step, StepId, Timetable } from './types.ts';
 import type { Evaluation, Phase, RideStop } from './params.ts';
+import { daySettings } from './holidays.ts';
 import { matchStation, sameStation, stationName } from './stations.ts';
 import { DAY, fmt, wrapNow } from './time.ts';
 
@@ -33,7 +34,7 @@ export function phase(session: Session, evaluation: Evaluation, now: number, set
 
 const late = (d: number) => (d > 0 ? `${d} min late` : undefined);
 
-export function stepsFor(session: Session, evaluation: Evaluation, now: number, settings: Settings): Step[] {
+export function stepsFor(session: Session, evaluation: Evaluation, now: number, settings: Settings, days?: Days): Step[] {
   const o = session.option;
   if (!o || !o.legs.length) return [];
   const steps: Step[] = [], legs = evaluation.legs, home = session.dir === 'home';
@@ -72,7 +73,7 @@ export function stepsFor(session: Session, evaluation: Evaluation, now: number, 
     });
   });
 
-  const d = evaluation.reachPlace - o.reachPlace, diff = settings.officeBy - evaluation.reachPlace;
+  const d = evaluation.reachPlace - o.reachPlace, diff = daySettings(settings, days, session.date).officeBy - evaluation.reachPlace;
   add('place', 'place', null, o.reachPlace, d, home ? 'Home' : 'Office', {
     end: true, right: home ? undefined : diff > 0 ? `${diff} min early` : diff < 0 ? `${-diff} min late` : 'On time',
   });

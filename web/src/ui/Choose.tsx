@@ -1,8 +1,9 @@
 /** He has to pick: the train is late, he missed it, or nothing reaches the office in time. */
 import { choicesFor, effectiveDelay, evaluate, fmt, mapsUrl, runsOn, stationName, type Option } from '../core/index.ts';
 import { native } from '../bridge.ts';
-import { cancelTrip, keepPlan, take } from '../state/actions.ts';
-import { choicesOf, ctxOf, tripOf, useApp, type State } from '../state/store.ts';
+import { cancelTrip, keepPlan, openSheet, take } from '../state/actions.ts';
+import { choicesOf, ctxOf, prefs, tripOf, useApp, type State } from '../state/store.ts';
+import { Cards } from './Cards.tsx';
 import { Card, cx } from './kit.tsx';
 import { OptionCard, WayLine } from './parts.tsx';
 import { lateBy, reachOf } from './text.ts';
@@ -32,7 +33,7 @@ function words(s: State): { title: string; text: string } {
 
 export function Choose() {
   const s = useApp((x) => x);
-  const { settings } = s, session = s.session!, list = choicesOf(s), home = session.dir === 'home', w = words(s);
+  const settings = prefs(s), session = s.session!, list = choicesOf(s), home = session.dir === 'home', w = words(s);
   const kinds = new Set<string>(), firsts = list.filter((o) => !kinds.has(o.kind) && kinds.add(o.kind));
   const ev = (o: Option) => evaluate(o, s.live, s.tt, s.date, s.now, settings);
   const allLate = !home && list.length > 0 && list.every((o) => lateBy(o, settings) > 0);
@@ -54,9 +55,11 @@ export function Choose() {
       ))}
       {rows.length > 0 && <Card gap="t12" title="Next choice">{rows.map((o) => <WayLine key={o.id} o={o} settings={settings} full onTake={take} />)}</Card>}
       {!list.length && <p className="note">No more trains in the timetable for today.</p>}
+      <Cards where="below" view="choose" />
       {(allLate || (!home && !list.length)) && <CabCard />}
       {home && !list.length && <button type="button" className="btn plain foot" onClick={cancelTrip}>Stop this trip</button>}
       {lateFirst && <button type="button" className="btn plain foot" onClick={keepPlan}>Stay on the {fmt(lateFirst.legs[0]!.dep)} plan</button>}
+      <button type="button" className="btn plain foot" onClick={() => openSheet({ name: 'tell' })}>Tell someone</button>
     </>
   );
 }

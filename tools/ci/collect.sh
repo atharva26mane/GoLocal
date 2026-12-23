@@ -5,7 +5,7 @@ apps=android/app/build/outputs/apk
 tools=$(ls -d "$ANDROID_HOME"/build-tools/3[45]* | sort -V | tail -1)
 mkdir -p "$GOLOCAL_OUT/apk" "$GOLOCAL_OUT/reports" test-apks
 if [ -f "$apps/release/app-release.apk" ]; then
-  apk="$GOLOCAL_OUT/apk/GoLocal-1.0.$GITHUB_RUN_NUMBER.apk"
+  apk="$GOLOCAL_OUT/apk/GoLocal-2.0.$GITHUB_RUN_NUMBER.apk"
   cp "$apps/release/app-release.apk" "$apk"
   "$tools/apksigner" verify --print-certs "$apk" > "$GOLOCAL_OUT/apk/signature.txt" 2>&1
   "$tools/aapt2" dump badging "$apk" > "$GOLOCAL_OUT/apk/badging.txt" 2>&1

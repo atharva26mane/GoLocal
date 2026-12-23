@@ -3,6 +3,7 @@ package com.badshah.golocal
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -39,6 +40,7 @@ import androidx.webkit.WebViewFeature
 import com.badshah.golocal.logic.Json
 import com.badshah.golocal.logic.text
 import java.io.ByteArrayInputStream
+import java.time.LocalDate
 
 /**
  * One full-screen WebView with our own bundled page. The page comes out of the app itself
@@ -60,6 +62,12 @@ class MainActivity : Activity() {
     private var askedOutside = false
     private var askedAt = 0L
     private var askedByButton = false
+    private var thenAlways = false
+    private var wantsUpdate = false
+
+    /** Android's file dialog is open and its answer will come to this page. */
+    private var picking = false
+    private val free = Runnable { freePage() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,16 +81,17 @@ class MainActivity : Activity() {
         Events.listen(listener)
         openPage()
         if (savedInstanceState == null) openScreen(intent)
-        Phone.inBackground {
-            // After a force stop all alarms are gone. Opening the app brings them back.
-            Alarms.reschedule(applicationContext)
-            SwitchWidget.refresh(applicationContext)
-        }
+        Phone.inBackground { SwitchWidget.refresh(applicationContext) }
     }
 
     override fun onStart() {
         super.onStart()
+        Events.onScreen = true
+        ui.removeCallbacks(free)
+        if (page == null) openPage()
         page?.resumeTimers()
+        // After a force stop all alarms are gone. Opening the app brings them back.
+        Phone.inBackground { AlertRunner(applicationContext).opened() }
         updateTimetable()
     }
 
@@ -95,6 +104,10 @@ class MainActivity : Activity() {
             askedOutside = false
             sendPermissions()
         }
+        if (wantsUpdate) {
+            wantsUpdate = false
+            if (packageManager.canRequestPackageInstalls()) installUpdate() else event("update", NOT_ALLOWED)
+        }
     }
 
     override fun onPause() {
@@ -104,9 +117,24 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
-        // No live requests from the page while nobody looks at it. The alarms take over.
+        // Nothing runs in the page while nobody looks at it. The alarms take over, and only inside his travel times.
+        Events.onScreen = false
         page?.pauseTimers()
+        Phone.inBackground { AlertRunner(applicationContext).closed() }
+        // This clock stands still while the phone sleeps, so it wakes nothing.
+        ui.postDelayed(free, FREE_AFTER_MS)
         super.onStop()
+    }
+
+    /** A page in the background for long only takes memory. Everything is saved, and it is built again when he comes back. */
+    internal fun freePage() {
+        val view = page ?: return
+        if (Events.onScreen || picking) return
+        page = null
+        ready = false
+        shown = false
+        root.removeView(view)
+        view.destroy()
     }
 
     override fun onDestroy() {
@@ -184,7 +212,8 @@ class MainActivity : Activity() {
                 ready = false
                 root.removeView(view)
                 view.destroy()
-                recreate()
+                // Behind another app it can wait until he comes back, see onStart.
+                if (Events.onScreen) recreate()
             }
             return true
         }
@@ -219,19 +248,35 @@ class MainActivity : Activity() {
         ui.post { js(script) }
     }
 
-    /** A tapped notification says which screen it wants. */
+    /** The answer to locate. */
+    internal fun place(reqId: String, json: String) {
+        ui.post { js("window.__golocal&&window.__golocal.place(${Json.quote(reqId)},${Json.quote(json)})") }
+    }
+
+    /** A tapped notification says which screen it wants, and its button "Missed it" also for which train. */
     private fun openScreen(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val screen = intent.getStringExtra(EXTRA_SCREEN) ?: return
-        intent.removeExtra(EXTRA_SCREEN)
-        if (screen == "choose" || screen == "main") event("open", Json.write(mapOf("screen" to screen)))
+        val todo = intent.getStringExtra(EXTRA_DO)
+        val tripId = intent.getStringExtra(EXTRA_TRIP)
+        for (extra in listOf(EXTRA_SCREEN, EXTRA_DO, EXTRA_TRIP)) intent.removeExtra(extra)
+        if (screen !in SCREENS) return
+        val json = linkedMapOf<String, Any?>("screen" to screen)
+        if (todo == "missed" && tripId != null) {
+            json["do"] = todo
+            json["tripId"] = tripId
+            Notifier.cancel(this, Notifier.ID_PLACE)
+        }
+        event("open", Json.write(json))
     }
 
+    /** On any day, but a failed try is repeated by itself only on a day that is on. */
     private fun updateTimetable() = Phone.inBackground {
-        val sync = TimetableSync(applicationContext)
+        val app = applicationContext
+        val sync = TimetableSync(app)
         if (sync.isDue()) {
             val outcome = sync.run(force = false)
-            if (!outcome.ok) SyncWorker.enqueue(applicationContext, restart = false)
+            if (!outcome.ok && Phone.engine(app).isOn(LocalDate.now())) SyncJob.enqueue(app)
             Events.send("timetable", outcome.toJson())
         }
     }
@@ -363,16 +408,107 @@ class MainActivity : Activity() {
             "notifications" -> if (Build.VERSION.SDK_INT >= 33 && !mayNotify()) askNotifications(true) else notificationSettings()
             "exactAlarms" -> if (Build.VERSION.SDK_INT < 33) settings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, self)) else sendPermissions()
             "battery" -> settings(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self))
+            "location" -> askLocation(always = false)
+            "locationAlways" -> askLocation(always = true)
+        }
+    }
+
+    /** Android wants two steps: first "while the app is open", and only after that yes, on its own page, "all the time". */
+    private fun askLocation(always: Boolean) {
+        thenAlways = always && !Place.mayOpen(this)
+        if (!Place.mayOpen(this)) {
+            askedAt = SystemClock.uptimeMillis()
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION), ASK_LOCATION)
+        } else if (always && !Place.mayAlways(this)) {
+            askedAt = SystemClock.uptimeMillis()
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), ASK_ALWAYS)
+        } else {
+            sendPermissions()
         }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != ASK_NOTIFICATIONS) return
         // After two times "no" Android answers at once, without showing the question. Only its settings help then.
-        val refused = grantResults.isNotEmpty() && grantResults[0] != PackageManager.PERMISSION_GRANTED
-        if (refused && askedByButton && SystemClock.uptimeMillis() - askedAt < 500) notificationSettings()
+        val silentNo = SystemClock.uptimeMillis() - askedAt < 500
+        when (requestCode) {
+            ASK_NOTIFICATIONS -> {
+                val refused = grantResults.isNotEmpty() && grantResults[0] != PackageManager.PERMISSION_GRANTED
+                if (refused && askedByButton && silentNo) notificationSettings()
+            }
+            ASK_LOCATION -> {
+                val goOn = thenAlways && Place.mayOpen(this)
+                thenAlways = false
+                if (goOn) {
+                    askLocation(always = true)
+                    return
+                }
+                if (grantResults.isNotEmpty() && !Place.mayOpen(this) && silentNo) appSettings()
+            }
+            ASK_ALWAYS -> {
+                if (grantResults.isNotEmpty() && !Place.mayAlways(this) && silentNo) appSettings()
+                // The look at the place needs its own alarms now, or no longer.
+                Phone.inBackground { Alarms.reschedule(applicationContext) }
+            }
+            else -> return
+        }
         sendPermissions()
+    }
+
+    private fun appSettings() = settings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+
+    // ---- backup ----
+
+    internal fun askWhereToSave(name: String) = pick(
+        Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name),
+        SAVE_FILE,
+    )
+
+    /** Phones give a .json file different types, so every file can be picked. The page checks what is in it. */
+    internal fun askWhichFile() = pick(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), OPEN_FILE)
+
+    @Suppress("DEPRECATION")
+    private fun pick(intent: Intent, code: Int) {
+        picking = true
+        try {
+            startActivityForResult(intent, code)
+        } catch (e: ActivityNotFoundException) {
+            picking = false
+            event("file", "{\"ok\":false,\"error\":\"dialog\"}")
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != SAVE_FILE && requestCode != OPEN_FILE) return
+        picking = false
+        val file = if (resultCode == RESULT_OK) data?.data else null
+        val app = applicationContext
+        Phone.inBackground { Events.send("file", if (requestCode == SAVE_FILE) Backup.write(app, file) else Backup.read(app, file)) }
+    }
+
+    // ---- new version ----
+
+    internal fun installUpdate() {
+        if (packageManager.canRequestPackageInstalls()) {
+            Phone.inBackground { Updates.install(applicationContext) }
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("One permission first")
+            .setMessage("Android asks once if GoLocal may install its own updates.\n\n1. Tap Open settings.\n2. Switch on \"Allow from this source\".\n3. Come back. The update starts by itself.")
+            .setPositiveButton("Open settings") { _, _ ->
+                wantsUpdate = true
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                } catch (e: ActivityNotFoundException) {
+                    wantsUpdate = false
+                    event("update", NOT_ALLOWED)
+                }
+            }
+            .setNegativeButton("Not now") { _, _ -> event("update", NOT_ALLOWED) }
+            .setOnCancelListener { event("update", NOT_ALLOWED) }
+            .show()
     }
 
     private fun notificationSettings() =
@@ -388,23 +524,37 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Google Maps or the browser. Only https addresses. */
+    /** Google Maps, WhatsApp or the browser. Only https addresses. */
     internal fun openOutside(url: String) {
         val address = Uri.parse(url)
         if (address.scheme != "https" || address.host.isNullOrEmpty()) return
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, address).addCategory(Intent.CATEGORY_BROWSABLE))
-        } catch (e: ActivityNotFoundException) {
-            // No browser and no Maps on this phone. Nothing sensible to do.
+        // Straight to WhatsApp (or WhatsApp Business), otherwise the browser would show a page in between.
+        val apps = if (address.host == "wa.me") listOf("com.whatsapp", "com.whatsapp.w4b", null) else listOf(null)
+        for (app in apps) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, address).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(app))
+                return
+            } catch (e: ActivityNotFoundException) {
+                // Not on this phone: the next one.
+            }
         }
     }
 
     companion object {
         const val ACTION_OPEN = "com.badshah.golocal.OPEN"
         const val EXTRA_SCREEN = "screen"
+        const val EXTRA_DO = "do"
+        const val EXTRA_TRIP = "tripId"
         private const val ORIGIN = "https://appassets.androidplatform.net"
         private const val START = "$ORIGIN/assets/www/index.html"
         private const val ASK_NOTIFICATIONS = 7
+        private const val ASK_LOCATION = 8
+        private const val ASK_ALWAYS = 9
+        private const val SAVE_FILE = 10
+        private const val OPEN_FILE = 11
+        private const val FREE_AFTER_MS = 15 * 60_000L
+        private const val NOT_ALLOWED = "{\"error\":\"permission\"}"
+        private val SCREENS = setOf("main", "choose", "line", "settings")
         private const val PAPER_LIGHT = 0xFFEDF3F2.toInt()
         private const val PAPER_DARK = 0xFF0C1716.toInt()
         private val EDGES = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()

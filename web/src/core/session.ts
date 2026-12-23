@@ -2,31 +2,32 @@
 import type { Leg, Option, Session, StationCode, TripRecord } from './types.ts';
 import type { Ctx, Evaluation } from './params.ts';
 import { evaluate } from './evaluate.ts';
+import { daySettings, isOnDay } from './holidays.ts';
 import { eveningOptions } from './evening.ts';
 import { bestMorning, lateTier, morningOptions, reachOf, usualPlan } from './options.ts';
 import { findRun, legOf, serves } from './runs.ts';
 import { leaveTime, phase } from './steps.ts';
-import { DAY, daysBetween, isWorkday, wrapNow } from './time.ts';
+import { DAY, daysBetween, wrapNow } from './time.ts';
 
 /** In the evening the way with a seat comes first, unless it is slower than this (rule 8). */
 const SEAT_HOME_MAX = 30;
 
-/** The clock of the session: still counts up when midnight has passed since it began. */
+/** The clock of the session: still counts up when midnight has passed since it began. With the office time of its day. */
 function clock(s: Session, c: Ctx): Ctx {
   const now = c.date === s.date ? wrapNow(c.now, s.option?.legs[0]?.dep ?? s.startedAt) : c.now + daysBetween(s.date, c.date) * DAY;
-  return { ...c, date: s.date, now };
+  return { ...c, date: s.date, now, settings: daySettings(c.settings, c.days, s.date) };
 }
 const blank = (c: Ctx, dir: Session['dir']): Session =>
   ({ date: c.date, dir, option: null, missed: [], startedAt: c.now, seat: null, sameTrain: null, needChoice: null, done: false });
-const see = (s: Session, c: Ctx) => { const e = evaluate(s.option!, c.live, c.tt, c.date, c.now, c.settings); return { e, p: phase(s, e, c.now, c.settings) }; };
+const see = (s: Session, c: Ctx) => { const e = evaluate(s.option!, c.live, c.tt, c.date, c.now, c.settings, c.days); return { e, p: phase(s, e, c.now, c.settings) }; };
 const morningAt = (from: StationCode): 'KLMG' | 'PNVL' | 'NEU' => (from === 'PNVL' || from === 'NEU' ? from : 'KLMG');
 
 /**
- * Morning session. followRoutine (default: true Mon-Fri, false Sat/Sun) = he follows the usual plan even if the app was
+ * Morning session. followRoutine (default: true on days the schedule is on by itself or by the calendar) = he follows the usual plan even if the app was
  * closed until now, so opening it at 7:50 shows him on the 7:43. Pass false to plan from this minute, starting at home.
  */
 export function startOffice(ctx: Ctx & { followRoutine?: boolean }): Session {
-  const { followRoutine = isWorkday(ctx.date), ...c } = ctx;
+  const { followRoutine = isOnDay(ctx.date, null, ctx.days), ...rest } = ctx, c: Ctx = { ...rest, settings: daySettings(rest.settings, rest.days, rest.date) };
   const s = blank(c, 'office'), usual = usualPlan(c), lead = c.settings.leaveLeadMin;
   if (usual && followRoutine) {
     const on: Session = { ...s, option: usual, startedAt: usual.legs[0]!.dep - lead };

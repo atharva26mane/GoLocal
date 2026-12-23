@@ -4,7 +4,8 @@ import { fmt, type EvalLeg, type Evaluation, type Option, type Settings, type St
 import { answerSeat, openPage } from '../state/actions.ts';
 import { cx, Line } from './kit.tsx';
 import { orList, platformsOf } from './platforms.ts';
-import { cardText, lateBy, NB, placeName, reachOf, wayText } from './text.ts';
+import { useApp } from '../state/store.ts';
+import { cardText, lateBy, NB, placeName, reachOf, seatRecord, wayText } from './text.ts';
 
 export function StepRow({ time, name, sub, right, state, end, stop, last }: { time: string; name: string; sub?: string; right?: string; state: Step['state']; end?: boolean; stop?: boolean; last?: boolean }) {
   return (
@@ -17,9 +18,10 @@ export function StepRow({ time, name, sub, right, state, end, stop, last }: { ti
   );
 }
 /** What is behind him is left out, only the last finished step stays. */
-export function Steps({ steps, option }: { steps: Step[]; option: Option }) {
+export function Steps({ steps, option, seats }: { steps: Step[]; option: Option; seats?: string | null }) {
   const sub = (s: Step) => {
     if (s.state === 'done') return undefined;
+    if (seats && s.id === 'board' && s.legIndex === option.legs.length - 1 && option.legs.length > 1) return s.sub?.replace('seat chance', seats.charAt(0).toLowerCase() + seats.slice(1)) ?? seats;
     const next = s.id === 'reach' && s.legIndex != null ? option.legs[s.legIndex + 1] : undefined;
     return next && s.sub && !s.sub.startsWith('You would') && (next.from === 'TNA' || next.from === 'NEU') ? `${s.sub.replace(' calmly', '')}, platform${NB}${orList(platformsOf(next))}` : s.sub;
   };
@@ -63,11 +65,11 @@ export function WayLine({ o, settings, full, plan, onTake }: { o: Option; settin
 
 /** A big choice: No change, Via Nerul, Seat chance, Fastest train... */
 export function OptionCard({ o, ev, settings, title, tag, onTake }: { o: Option; ev: Evaluation; settings: Settings; title?: string; tag?: string; onTake: (o: Option) => void }) {
-  const c = cardText(o, ev), late = lateBy(o, settings);
+  const c = cardText(o, ev), late = lateBy(o, settings), seats = seatRecord(useApp((s) => s.trips), o);
   return (
     <section className="opt">
       <div className="opt-top">
-        <div><h2>{title ?? c.title}</h2><div className="tag">{tag ?? c.tag}</div></div>
+        <div><h2>{title ?? c.title}</h2><div className="tag">{tag ?? c.tag}</div>{seats && <div className="tag seats">{seats}</div>}</div>
         <div className="big"><span className={late ? 'late' : undefined}>{late ? `${late} min late` : placeName(o)}</span><b>{fmt(reachOf(o))}</b></div>
       </div>
       <ul className="legs">{c.legs.map((l, i) => <li key={i}><b>{l.t}</b><span>{l.text}</span></li>)}</ul>

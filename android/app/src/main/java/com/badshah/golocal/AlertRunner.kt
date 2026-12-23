@@ -4,108 +4,241 @@ import android.content.Context
 import android.os.SystemClock
 import com.badshah.golocal.logic.Alert
 import com.badshah.golocal.logic.AlertState
+import com.badshah.golocal.logic.Answers
+import com.badshah.golocal.logic.Ask
+import com.badshah.golocal.logic.Fix
+import com.badshah.golocal.logic.Health
 import com.badshah.golocal.logic.HttpReply
-import com.badshah.golocal.logic.LegToday
+import com.badshah.golocal.logic.LineInfo
 import com.badshah.golocal.logic.LiveReport
+import com.badshah.golocal.logic.Places
+import com.badshah.golocal.logic.Reminder
 import com.badshah.golocal.logic.SafeHttp
+import com.badshah.golocal.logic.StepChange
+import com.badshah.golocal.logic.TrainRef
+import com.badshah.golocal.logic.Wake
 import com.badshah.golocal.logic.WatchEngine
-import com.badshah.golocal.logic.Watches
+import java.io.IOException
 import java.net.URLEncoder
 import java.time.Clock
-import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
  * What happens when an alarm rings. The receivers call it with the real clock and the real site; the test on the
- * emulator calls the same code with its own clock and its own live answers.
+ * emulator calls the same code with its own clock and its own answers. All decisions are in logic/Engine.kt.
  */
 internal class AlertRunner(
     private val context: Context,
     private val clock: Clock = Clock.systemDefaultZone(),
-    private val live: (List<LegToday>) -> Map<String, LiveReport> = LiveFetcher::fetch,
-    private val schedule: (Duration) -> Unit = { Alarms.reschedule(context, it) },
+    private val outside: (Ask) -> Answers = { Outside.ask(context, it, Outside.LIMIT_MS) },
+    private val schedule: () -> Unit = { Alarms.reschedule(context) },
 ) {
     private val store = Phone.store(context)
 
-    fun leave(): List<Alert> {
-        val said = step { engine, now, state -> engine.leave(now, state) }
-        schedule(Duration.ZERO)
+    private fun now(): LocalDateTime = LocalDateTime.now(clock)
+
+    /** One wake-up inside a window. It does everything that is due: alerts, lock-screen step, one round of questions. */
+    fun wake(): List<Alert> {
+        val began = SystemClock.elapsedRealtime()
+        val before = state()
+        val said = ArrayList(speak())
+        val visible = Events.visible
+        // While he looks at the app, the page asks the site itself and shows a late train on the screen.
+        val ask = change { engine, now, s -> if (visible) Ask(false, emptyList(), emptyList(), null) to engine.looked(now, s) else engine.ask(now, clock.millis(), s) }
+        step()
+        // The next alarm comes before the network, in case Android stops the app during that part.
+        schedule()
+        if (!ask.isNothing) {
+            said.addAll(hear(ask, outside(ask)))
+            step()
+            schedule()
+        }
+        val after = state()
+        val why = when {
+            after.leaveDone && !before.leaveDone -> Wake.LEAVE
+            after.lastCallDone && !before.lastCallDone -> Wake.LAST_CALL
+            ask.place != null -> Wake.PLACE
+            ask.requests > 0 -> Wake.CHECK
+            else -> Wake.STEP
+        }
+        WakeLog.add(context, why, ask.requests, began)
         return said
     }
 
-    fun check(): List<Alert> {
-        // First of all the next alarm, in case Android stops the app during the network part.
-        schedule(MARGIN)
-        // While he looks at the app, the web part asks the site itself and shows a late train on the screen.
-        if (Events.visible) return emptyList()
-        val now = LocalDateTime.now(clock)
-        val targets = Watches.engine(store).targets(now, AlertState.parse(store.get(Phone.ALERT_STATE), now.toLocalDate()))
-        if (targets.isEmpty()) return emptyList()
-        val reports = live(targets)
-        // The plan is read again: he may have picked another train in the meantime.
-        val said = step { engine, at, state -> engine.late(at, clock.millis(), state, reports) }
-        schedule(MARGIN)
-        return said
+    /** Leave alert and last call, when it is the time for them. */
+    private fun speak(): List<Alert> = post(change { engine, now, s -> engine.speak(now, s).let { it.alerts to it.state } })
+
+    private fun hear(ask: Ask, answers: Answers): List<Alert> {
+        val alerts = change { engine, now, s ->
+            val out = engine.hear(now, clock.millis(), s, ask, answers, Places.parse(store.get(Places.KEY)))
+            out.place?.let { store.set(Places.KEY, Places.add(store.get(Places.KEY), it)) }
+            out.alerts to out.state
+        }
+        if (answers.live.isNotEmpty()) store.set(Health.KEY, Health.parse(store.get(Health.KEY)).after(now().toLocalDate(), answers.live.values).toJson())
+        return post(alerts)
     }
 
-    /** Midnight and 6:02. */
+    private fun post(alerts: List<Alert>): List<Alert> {
+        if (alerts.isNotEmpty()) {
+            val vibrate = Phone.engine(context).vibrate
+            for (alert in alerts) Notifier.post(context, alert, vibrate)
+        }
+        return alerts
+    }
+
+    /** Brings the lock-screen step up to date. */
+    private fun step() {
+        val change = change { engine, now, s -> engine.stepChange(now, clock.millis(), s, Notifier.stepIsThere(context)) }
+        when (change) {
+            is StepChange.Show -> Notifier.showStep(context, change.note, now().toLocalDate(), clock.zone)
+            StepChange.Remove -> Notifier.removeStep(context)
+            StepChange.Keep -> Unit
+        }
+    }
+
+    /** Phone restarted, app updated, or time zone changed. */
+    fun restarted() {
+        val began = SystemClock.elapsedRealtime()
+        // A restart takes all notifications away. That is not him swiping.
+        change { _, _, s -> Unit to s.copy(stepShown = null) }
+        speak()
+        step()
+        schedule()
+        val now = now()
+        val sync = TimetableSync(context)
+        if (now.hour >= 6 && sync.isDue() && Phone.engine(context).isOn(now.toLocalDate())) SyncJob.enqueue(context)
+        WakeLog.add(context, Wake.BOOT, 0, began)
+    }
+
+    /** The plan, the switch of today or the calendar changed. */
+    fun planChanged() {
+        if (Events.visible) change { engine, now, s -> Unit to engine.looked(now, s) }
+        step()
+        schedule()
+    }
+
+    /** He opened the app, so he has seen everything. */
+    fun opened() {
+        change { engine, now, s -> Unit to engine.looked(now, engine.answered(now, s)) }
+        step()
+        schedule()
+    }
+
+    /** He put the app away: the closed app takes over, a few minutes later. */
+    fun closed() {
+        change { engine, now, s -> Unit to engine.looked(now, s) }
+        schedule()
+    }
+
+    /** The button "Left home", in the alert and in the app. */
+    fun leftHome() {
+        change { engine, now, s -> Unit to engine.answered(now, s) }
+        Notifier.cancel(context, Notifier.ID_LEAVE)
+        schedule()
+    }
+
+    /** The button "I'm on it". */
+    fun onIt(tripId: String) {
+        Places.answered(store.get(Places.KEY), now().toLocalDate(), tripId, Places.ON)?.let { store.set(Places.KEY, it) }
+        change { engine, _, s -> Unit to engine.onIt(s) }
+        Notifier.cancel(context, Notifier.ID_PLACE)
+        step()
+        schedule()
+    }
+
+    fun remind(): Alert? {
+        val began = SystemClock.elapsedRealtime()
+        val engine = Phone.engine(context)
+        val alert = engine.reminderDue(now())
+        // One time only. The bell in the list goes out with it.
+        store.remove(Reminder.KEY)
+        if (alert != null) Notifier.post(context, alert, engine.vibrate)
+        schedule()
+        WakeLog.add(context, Wake.REMINDER, 0, began)
+        return alert
+    }
+
+    /** 6:02 on a day that is on. */
     fun day() {
-        SwitchWidget.refresh(context)
-        if (TimetableSync(context).isDue()) SyncWorker.enqueue(context, restart = true)
-        schedule(Duration.ZERO)
+        val began = SystemClock.elapsedRealtime()
+        schedule()
+        val sync = TimetableSync(context)
+        if (!sync.isDue()) return
+        // At once, because Android lets an alarm use the internet for a moment even in deep sleep. A job would wait.
+        val outcome = sync.run(force = false, timeoutMs = Outside.DAY_LIMIT_MS)
+        if (!outcome.ok) SyncJob.enqueue(context)
+        WakeLog.add(context, Wake.DAY, 1, began)
     }
 
-    /** The leave alarm. Also phone restarted, app updated, clock or time zone changed: rings an alert that was missed. */
-    fun systemChange() {
-        leave()
-        SwitchWidget.refresh(context)
-        if (TimetableSync(context).isDue()) SyncWorker.enqueue(context, restart = false)
-    }
+    private fun state(): AlertState = AlertState.parse(store.get(Phone.ALERT_STATE), now().toLocalDate())
 
-    private fun step(decide: (WatchEngine, LocalDateTime, AlertState) -> WatchEngine.Outcome): List<Alert> = synchronized(LOCK) {
-        val now = LocalDateTime.now(clock)
-        val engine = Watches.engine(store)
-        val before = AlertState.parse(store.get(Phone.ALERT_STATE), now.toLocalDate())
-        val outcome = decide(engine, now, before)
-        if (outcome.state != before) store.set(Phone.ALERT_STATE, outcome.state.toJson())
-        val vibrate = engine.planFor(now.toLocalDate())?.vibrate != false
-        for (alert in outcome.alerts) Notifier.post(context, alert, vibrate)
-        outcome.alerts
+    /** Reads the state, lets the engine decide, and saves the state again. One at a time. */
+    private fun <T> change(decide: (WatchEngine, LocalDateTime, AlertState) -> Pair<T, AlertState>): T = synchronized(LOCK) {
+        val now = now()
+        val before = state()
+        val (result, after) = decide(Phone.engine(context), now, before)
+        if (after != before) store.set(Phone.ALERT_STATE, after.toJson())
+        result
     }
 
     private companion object {
         val LOCK = Any()
-        val MARGIN: Duration = Duration.ofSeconds(60)
     }
 }
 
-/** Asks the site about a few trains at the same time, and is always back within nine seconds. */
-internal object LiveFetcher {
-    private const val LIMIT_MS = 9_000L
-    private const val ONE_MS = 8_000
+/** Asks the site and the phone's location, everything at the same time, and is always back in time. */
+internal object Outside {
+    const val LIMIT_MS = 9_000L
+
+    /** The leave alert is a broadcast that Android wants back within ten seconds. */
+    const val SHORT_LIMIT_MS = 6_500L
+    const val DAY_LIMIT_MS = 25_000
+    private val news = SafeHttp("GoLocal/${BuildConfig.VERSION_NAME} (Android)", 3L * 1024 * 1024)
 
     fun url(train: String, line: String): String =
         SafeHttp.SITE + "/api/live?train=" + URLEncoder.encode(train, "UTF-8") + "&line=" + URLEncoder.encode(line, "UTF-8")
 
-    fun fetch(legs: List<LegToday>): Map<String, LiveReport> {
-        val end = SystemClock.elapsedRealtime() + LIMIT_MS
-        val jobs = legs.map { leg -> leg to Phone.background.submit(Callable { Phone.http.text(url(leg.tripId, leg.line), ONE_MS) }) }
-        val out = HashMap<String, LiveReport>()
-        for ((leg, job) in jobs) {
-            val reply = try {
-                job.get((end - SystemClock.elapsedRealtime()).coerceAtLeast(0L), TimeUnit.MILLISECONDS)
-            } catch (e: TimeoutException) {
-                job.cancel(true)
-                HttpReply(0, "", null)
-            } catch (e: ExecutionException) {
-                HttpReply(0, "", null)
-            }
-            out[leg.tripId] = LiveReport.parse(leg.tripId, reply.status, reply.body, System.currentTimeMillis())
+    fun ask(context: Context, ask: Ask, limitMs: Long): Answers {
+        val end = SystemClock.elapsedRealtime() + limitMs
+        val one = (limitMs - 500L).toInt()
+        val today = LocalDate.now()
+        val line: Future<LineInfo?>? = if (ask.line) Phone.background.submit(Callable { line(one, today) }) else null
+        val place: Future<Fix?>? = if (ask.place != null) Phone.background.submit(Callable { Place.fix(context) }) else null
+        val live = live(ask.trains, one, end)
+        return Answers(live, line?.let { wait(it, end) }, place?.let { wait(it, end + 1_500L) })
+    }
+
+    private fun live(trains: List<TrainRef>, oneMs: Int, end: Long): Map<String, LiveReport> {
+        val jobs = trains.map { train -> train to Phone.background.submit(Callable { Phone.http.text(url(train.tripId, train.line), oneMs) }) }
+        return jobs.associate { (train, job) ->
+            val reply = wait(job, end) ?: HttpReply(0, "", null)
+            train.tripId to LiveReport.parse(train.tripId, reply.status, reply.body, System.currentTimeMillis())
         }
-        return out
+    }
+
+    /** Read piece by piece while it comes in: the answer can have 400 KB, and only a few lines of it matter. */
+    fun line(timeoutMs: Int, today: LocalDate): LineInfo? = try {
+        news.open(LineInfo.URL, timeoutMs, null) { status, _, body ->
+            if (status in 200..299 && body != null) LineInfo.read(body.bufferedReader(), System.currentTimeMillis(), today) else null
+        }
+    } catch (e: IOException) {
+        null
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    private fun <T> wait(job: Future<T>, end: Long): T? = try {
+        job.get((end - SystemClock.elapsedRealtime()).coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+    } catch (e: TimeoutException) {
+        job.cancel(true)
+        null
+    } catch (e: ExecutionException) {
+        null
     }
 }

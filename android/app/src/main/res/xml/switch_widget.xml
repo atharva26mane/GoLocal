@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- updatePeriodMillis is only a safety net (every 3 hours). The app refreshes the widget after every change and at midnight. -->
+<!-- updatePeriodMillis 0: a timer of Android would wake the phone. The app refreshes the widget after every change and at midnight. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_about"
     android:initialLayout="@layout/widget_on"
@@ -12,5 +12,5 @@
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="1"
-    android:updatePeriodMillis="10800000"
+    android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />

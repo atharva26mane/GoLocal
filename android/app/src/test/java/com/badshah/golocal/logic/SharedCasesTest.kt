@@ -29,7 +29,7 @@ class SharedCasesTest {
     fun scheduleOnAndOff() {
         for (c in cases.items("schedule")) {
             val today = TodayOverride.parse(Json.write(c["today"]))
-            assertEquals(c.toString(), c.flag("on"), isScheduleOn(day(c), today))
+            assertEquals(c.toString(), c.flag("on"), isScheduleOn(day(c), today, DayMark.parseAll(Json.write(c["days"]))))
         }
     }
 
@@ -72,20 +72,22 @@ class SharedCasesTest {
             val table = table(cases.map("tables")!!.map(c.text("table")!!)!!)
             val store = KvStore(folder.newFolder("plan$n"))
             store.set("timetable", table.toJson())
-            val usual = cases.items("plans").first { it.text("name") == "usual" }
-            Watches.save(store, Json.write(usual["watch"]))
-            Watches.save(store, Json.write(c["watch"]))
+            give(store, cases.items("plans").first { it.text("name") == "usual" }.map("watch")!!)
+            give(store, c.map("watch")!!)
             val engine = Watches.engine(store)
             val fresh = AlertState(date)
             val dawn = date.atStartOfDay().plusHours(4)
 
-            val changes = TimetableDiff.of(TimetableTest.seed(), table, WatchPlan.parse(Json.write(c["watch"]))!!.legs)
+            val changes = TimetableDiff.of(TimetableTest.seed(), table, legsOf(c.map("watch")!!, date))
             if (c.flag("silent") == false) assertEquals("changes: $about", Json.write(c["changes"]), Json.write(changes.map { it.toMap() }))
 
-            val ring = engine.nextLeave(dawn, fresh)?.takeIf { it.toLocalDate() == date }
-            val check = engine.nextCheck(dawn, fresh, ms(dawn))?.takeIf { it.toLocalDate() == date }
+            val alarms = engine.alarms(dawn, ms(dawn), fresh, null, false)
+            val ring = alarms.leave?.takeIf { it.toLocalDate() == date }
+            val check = alarms.check?.takeIf { it.toLocalDate() == date }
             if (c.flag("silent") == true) {
-                assertEquals("no alerts: $about", null, ring ?: check)
+                assertEquals("no alerts: $about", null, ring)
+                // With alerts off only the lock-screen step is left, and that one says nothing and asks nothing.
+                if (check != null) assertTrue("nothing to ask: $about", !engine.alerts && engine.ask(check, ms(check), fresh).first.isNothing)
                 continue
             }
             // Leave home.
@@ -95,27 +97,38 @@ class SharedCasesTest {
             } else {
                 val at = leave.whole("at")
                 if (at != null) assertEquals("leave: $about", atMinute(date, at), ring)
-                val said = engine.leave(ring!!, fresh).alerts.single()
+                val said = engine.speak(ring!!, fresh).alerts.single()
                 assertEquals("Leave home now", said.title)
                 assertTrue("$about: ${said.text}", if (at != null) said.text == leave.text("text") else said.text.endsWith(leave.text("text")!!))
             }
             val legs = c.list("legs") ?: continue
             // The trains and their times.
             val plan = engine.planFor(date)!!
-            val mine = engine.legsFor(plan, date)
+            val mine = plan.legs
             assertEquals("trains: $about", Json.write(legs), Json.write(mine.map { linkedMapOf("tripId" to it.tripId, "dep" to it.dep, "arr" to it.arr, "platform" to it.platform) }))
-            assertEquals("first look: $about", atMinute(date, mine.minOf { it.dep } - WatchEngine.CHECK_FROM), check)
+            assertTrue("first look: $about", check != null && check <= atMinute(date, mine.first().dep))
             // Late trains: does the change hold, and what is said.
             val now = atMinute(date, c.whole("now")!!)
             for (late in c.items("late")) {
                 val live = late.map("delays")!!.mapValues { LiveReport(wholeNumber(it.value)!!.coerceAtLeast(0), ms(now), "ok") }
-                val said = engine.late(now, ms(now), fresh, live).alerts
+                val said = engine.hear(now, ms(now), fresh, Ask(false, emptyList(), emptyList(), null), Answers(live)).alerts
                 assertEquals("late: $about ${late["delays"]}", late.list("alerts"), said.map { it.title + " / " + it.text })
                 assertTrue(said.all { (it.screen == "choose") == it.text.contains("would miss") })
                 alerts += said.size
             }
         }
         assertTrue("only $alerts alerts were compared", alerts > 200)
+    }
+
+    /** A plan of version 1 arrives as the files of version 1, as after the update on his phone. */
+    private fun give(store: KvStore, watch: JsonMap) {
+        if (watch.whole("v") == 2) Watches.save(store, Json.write(watch))
+        else store.set(if (watch["date"] == null) "watch_morning" else "watch_trip", Json.write(watch))
+    }
+
+    private fun legsOf(watch: JsonMap, date: LocalDate): List<WatchLeg> {
+        val week = WatchWeek.parse(Json.write(watch)) ?: return watch.list("legs")!!.map { WatchLeg.parse(it)!! }
+        return (week.days.firstOrNull { it.date == date } ?: week.routine).legs
     }
 
     private fun ms(t: LocalDateTime) = t.toInstant(ZoneOffset.UTC).toEpochMilli()

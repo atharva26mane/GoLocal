@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { event, expect, hero, log, minute, open, screen, setLive, stored, test, until } from './helpers.ts';
+import { event, expect, hero, log, minute, open, screen, setLive, settings, stored, test, until } from './helpers.ts';
 import type { Settings, Timetable } from '../src/core/index.ts';
 
 const btn = (p: Page, n: string | RegExp) => p.getByRole('button', { name: n }).first();
@@ -10,29 +10,31 @@ const everything = (p: Page) => p.evaluate(() => Object.fromEntries(['session', 
 
 test('every setting is saved and used', async ({ page }) => {
   await open(page, '11:30');
-  await btn(page, 'Settings').click();
+  await settings(page, /^Alerts/);
   const set = async (row: RegExp, tap: string, times: number) => { await btn(page, row).click(); for (let i = 0; i < times; i++) await btn(page, tap).click(); await btn(page, 'Done').click(); };
   await set(/^Leave home/, '1 min earlier', 5);
+  await settings(page, /^My rules/);
   await set(/^Reach office by/, '5 min later', 2);
   await set(/^Digha Gaon to office/, 'More', 2);
   await set(/^Khandeshwar to home/, 'Less', 1);
   await set(/^Time needed to change/, 'More', 1);
-  await btn(page, '10 min').click();
-  await page.getByRole('switch', { name: 'Vibration' }).click();
   await btn(page, /^Office place/).click();
   await page.getByRole('textbox').fill('Office Park, Airoli');
   await btn(page, 'Save').click();
+  await settings(page, /^Alerts/);
+  await page.getByRole('group', { name: 'My train is late by' }).getByRole('button', { name: '10 min' }).click();
+  await page.getByRole('switch', { name: 'Vibration' }).click();
   const want: Partial<Settings> = { leaveLeadMin: 18, officeBy: 550, digToOfficeMin: 12, homeWalkMin: 4, changeMin: 6, lateAlertMin: 10, vibrate: false, officePlace: 'Office Park, Airoli' };
   expect(await stored(page, 'settings')).toMatchObject(want);
-  expect(await stored(page, 'watch')).toMatchObject({ leaveLeadMin: 18, changeMin: 6, lateAlertMin: 10, vibrate: false, walkEndMin: 12 });
+  expect(await stored(page, 'watch')).toMatchObject({ leaveLeadMin: 18, changeMin: 6, lateAlertMin: 10, vibrate: false, walkEndMin: { office: 12, home: 4 } });
   await page.reload();
-  await btn(page, 'Settings').click();
-  await expect(btn(page, /^Leave home/)).toContainText('7:05');
+  await settings(page, /^Alerts/);
+  await expect(btn(page, /^Leave home/)).toContainText('7:25'); // 18 min before the 7:43, which is enough for 9:10
+  await expect(page.getByRole('switch', { name: 'Vibration' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('group', { name: 'My train is late by' }).getByRole('button', { name: '10 min' })).toHaveAttribute('aria-pressed', 'true');
+  await settings(page, /^My rules/);
   await expect(btn(page, /^Reach office by/)).toContainText('9:10');
   await expect(btn(page, /^Office place/)).toContainText('Office Park, Airoli');
-  await expect(page.getByRole('switch', { name: 'Vibration' })).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByRole('button', { name: '10 min', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.sec').nth(1)).toHaveText('Alerts');
   // A change under 5 minutes can not be set.
   await btn(page, /^Time needed to change/).click();
   await btn(page, 'Less').click();
@@ -61,7 +63,7 @@ test('test mode shows everything and touches nothing', async ({ page }) => {
   await btn(page, 'Missed it').click();
   await minute(page);
   const before = await everything(page), asked = (await log(page)).length;
-  await btn(page, 'Settings').click();
+  await settings(page, /^Check the app/);
   await btn(page, /^Try another time/).click();
   await btn(page, /^First train is late/).click();
   await expect(page.locator('.testbar')).toContainText('Test: Wed 23 Dec, 7:17');
@@ -91,7 +93,7 @@ test('test mode shows everything and touches nothing', async ({ page }) => {
 
 test('test mode with any day and time, and after a restart it is over', async ({ page }) => {
   await open(page, '12:00');
-  await btn(page, 'Settings').click();
+  await settings(page, /^Check the app/);
   await btn(page, /^Try another time/).click();
   await page.getByLabel('Day').fill('2027-01-02');
   await page.getByLabel('Time').fill('18:00');
@@ -112,10 +114,15 @@ test('phone back button', async ({ page }) => {
   await open(page, '11:30', { storage: {} });
   const exits = async () => (await log(page)).filter((x) => x[0] === 'exit').length;
   await btn(page, 'Settings').click();
+  await btn(page, /^Alerts/).click();
   await btn(page, /^Leave home/).click();
   await event(page, 'back');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await event(page, 'back');
+  await btn(page, /^Check the app/).click();
   await btn(page, /^Check live trains/).click();
+  await event(page, 'back');
+  await screen(page, 'check');
   await event(page, 'back');
   await screen(page, 'settings');
   await event(page, 'back');
@@ -130,7 +137,7 @@ test('alerts not allowed: card, fix rows and the test alert', async ({ page }) =
   await expect(page.locator('.perm')).toContainText('Alerts are not allowed');
   await btn(page, 'Allow').click();
   expect((await log(page)).at(-1)).toEqual(['request', 'notifications']);
-  await btn(page, 'Settings').click();
+  await settings(page, /^Alerts/);
   await btn(page, /^Run in background: not allowed/).click();
   expect((await log(page)).at(-1)).toEqual(['request', 'battery']);
   await btn(page, /^Send a test alert/).click();
@@ -144,7 +151,7 @@ test('alerts not allowed: card, fix rows and the test alert', async ({ page }) =
 
 test('timetable: update now, no internet, and a new time from the phone', async ({ page }) => {
   await open(page, '7:12');
-  await btn(page, 'Settings').click();
+  await settings(page, /^Timetable/);
   await btn(page, /^Update now/).click();
   await page.clock.runFor(100);
   await expect(page.locator('.snack')).toHaveText('Could not update. The saved timetable still works.');
@@ -185,7 +192,7 @@ test('platforms: his trains on the right platform', async ({ page }) => {
 
 test('check live trains', async ({ page }) => {
   await open(page, '8:05', { live: { 99018: { delay: 6, at: 'KHARGHAR - BELPADA' }, 99020: 'old' } });
-  await btn(page, 'Settings').click();
+  await settings(page, /^Check the app/);
   await btn(page, /^Check live trains/).click();
   await btn(page, /^Check the 7:43 Panvel to Thane/).click();
   await expect(btn(page, /^Check the 7:43 Panvel to Thane/)).toContainText('At Kharghar, 6 min late. Updated 1 min ago');
@@ -199,7 +206,7 @@ test('check live trains', async ({ page }) => {
 
 test('keyboard: sheet keeps the focus, Escape closes it', async ({ page }) => {
   await open(page, '11:30');
-  await btn(page, 'Settings').click();
+  await settings(page, /^My rules/);
   const row = btn(page, /^Reach office by/);
   await row.focus();
   await page.keyboard.press('Enter');

@@ -85,9 +85,9 @@ describe('usual plan when the timetable changes: rules, not train numbers', () =
     const p = plan(edit(HAND, (t) => (t.stops[0]![1] > at('7:20') && t.stops.some((s) => s[0] === 'DIGH') ? null : t)))!;
     expect(show(p)).toBe('99016 KLMG 7:23-8:07 DIGH = 8:17');
   });
-  it('office at 8:20: leaves earlier, with a seat', () => {
+  it('office at 8:20: leaves earlier, with a seat and a calm change', () => {
     const tt = edit(HAND, (t) => (t.id === '99016' ? { ...t, stops: t.stops.filter((s) => s[0] !== 'KLMG') } : t));
-    expect(show(usualPlan({ tt, date: THU, settings: { ...settings, officeBy: at('8:20') } }))).toBe('99005 KLMG 7:07-7:12 PNVL + 99016 PNVL 7:18-8:07 DIGH = 8:17');
+    expect(show(usualPlan({ tt, date: THU, settings: { ...settings, officeBy: at('8:20') } }))).toBe('98023 KLMG 6:58-7:03 PNVL + 99016 PNVL 7:18-8:07 DIGH = 8:17');
   });
   it('nothing is on time: the way that is there first', () => {
     const p = plan(edit(HAND, (t) => (t.stops[0]![1] < at('8:50') && t.stops.some((s) => s[0] === 'DIGH') ? null : t)))!;

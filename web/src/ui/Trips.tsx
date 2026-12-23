@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fmt, stationName, type TripRecord } from '../core/index.ts';
+import { daySettings, fmt, stationName, yourTrains, type TripRecord } from '../core/index.ts';
 import { closeSheet, deleteTrip, openSheet } from '../state/actions.ts';
 import { useApp } from '../state/store.ts';
 import { Sheet, Title } from './kit.tsx';
@@ -9,14 +9,14 @@ const seatText = (r: TripRecord) => (r.seat === 'seat' ? 'Seat' : r.seat === 'st
 const place = (r: TripRecord) => `${r.dir === 'office' ? 'Office' : 'Home'} ${fmt(r.reachedAt)}`;
 
 export function Trips() {
-  const trips = useApp((s) => s.trips), officeBy = useApp((s) => s.settings.officeBy);
+  const trips = useApp((s) => s.trips), settings = useApp((s) => s.settings), marks = useApp((s) => s.days), officeBy = settings.officeBy;
   if (!trips.length) return (
     <>
       <Title title="Trips" />
       <section className="offcard"><h1>No trips yet</h1><p>When you reach office or home, the trip is saved here by itself.</p></section>
     </>
   );
-  const office = trips.filter((t) => t.dir === 'office'), early = office.filter((t) => t.reachedAt <= officeBy);
+  const office = trips.filter((t) => t.dir === 'office'), early = office.filter((t) => t.reachedAt <= daySettings(settings, marks, t.date).officeBy);
   const asked = trips.filter((t) => t.seat), seats = asked.filter((t) => t.seat === 'seat');
   const days: { date: string; list: TripRecord[] }[] = [];
   for (const t of trips) { const d = days.at(-1); if (d?.date === t.date) d.list.push(t); else days.push({ date: t.date, list: [t] }); }
@@ -29,6 +29,7 @@ export function Trips() {
         <div className="stat"><b>{office.length ? `${early.length} of ${office.length}` : 'None'}</b><span>{office.length ? `days in office before ${fmt(officeBy)}` : 'office trips yet'}</span></div>
         <div className="stat"><b>{asked.length ? `${seats.length} of ${asked.length}` : 'None'}</b><span>{asked.length ? 'trips with a seat' : 'seat answers yet'}</span></div>
       </div>
+      <YourTrains trips={trips} />
       <div className="triplist">
         {days.map((d) => (
           <section key={d.date}>
@@ -45,6 +46,20 @@ export function Trips() {
         ))}
       </div>
     </>
+  );
+}
+
+/** Facts about the trains he takes, the most used first. */
+function YourTrains({ trips }: { trips: TripRecord[] }) {
+  const [all, setAll] = useState(false), list = yourTrains(trips);
+  const text = (r: (typeof list)[number]) => [r.answered ? `Seat ${r.seats} of ${r.answered}` : 'No seat answers', `${r.n > 2 ? 'usually ' : ''}${lateText(r.avgDelay)}`].join(', ');
+  return (
+    <section className="card trains">
+      <div className="cardhead"><h2>Your trains</h2>{list.length > 3 && <button type="button" className="cardbtn" onClick={() => setAll(!all)}>{all ? 'Less' : 'Show all'}</button>}</div>
+      <ul className="rows">{(all ? list.slice(0, 20) : list.slice(0, 3)).map((r) => (
+        <li key={r.dir + r.mainFrom + r.tripId + r.mainDep}><div className="trainrow"><span>{fmt(r.mainDep)} from {stationName(r.mainFrom)}<small>{text(r)}</small></span><span>{r.n === 1 ? '1 trip' : `${r.n} trips`}</span></div></li>
+      ))}</ul>
+    </section>
   );
 }
 

@@ -3,12 +3,14 @@ package com.badshah.golocal
 import android.Manifest
 import android.app.Activity
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -17,13 +19,25 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiSelector
+import com.badshah.golocal.logic.Alert
 import com.badshah.golocal.logic.AlertState
+import com.badshah.golocal.logic.Answers
+import com.badshah.golocal.logic.Ask
+import com.badshah.golocal.logic.DayMark
+import com.badshah.golocal.logic.Fix
+import com.badshah.golocal.logic.Health
 import com.badshah.golocal.logic.Json
+import com.badshah.golocal.logic.LineInfo
 import com.badshah.golocal.logic.LiveReport
+import com.badshah.golocal.logic.Places
+import com.badshah.golocal.logic.Reminder
+import com.badshah.golocal.logic.StepNote
 import com.badshah.golocal.logic.SyncLog
 import com.badshah.golocal.logic.Timetable
 import com.badshah.golocal.logic.TodayOverride
 import com.badshah.golocal.logic.Trip
+import com.badshah.golocal.logic.Update
+import com.badshah.golocal.logic.Wake
 import com.badshah.golocal.logic.Watches
 import com.badshah.golocal.logic.WidgetText
 import com.badshah.golocal.logic.fmt
@@ -42,6 +56,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -91,8 +106,11 @@ class PhoneTest {
         (app.applicationContext as Application).registerActivityLifecycleCallbacks(tracker)
         test.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS)
         notes.cancelAll()
-        store.remove(Phone.TODAY)
-        store.remove(Phone.ALERT_STATE)
+        clean()
+    }
+
+    private fun clean() {
+        for (key in listOf(Phone.TODAY, Phone.ALERT_STATE, Watches.DAYS, Reminder.KEY, Places.KEY, Wake.KEY, Health.KEY)) store.remove(key)
     }
 
     @After
@@ -100,8 +118,7 @@ class PhoneTest {
         screen?.let { a -> test.runOnMainSync { a.finish() } }
         waitFor("the app closes", 25_000) { screen == null }
         (app.applicationContext as Application).unregisterActivityLifecycleCallbacks(tracker)
-        store.remove(Phone.ALERT_STATE)
-        store.remove(Phone.TODAY)
+        clean()
     }
 
     // ---- the app and the bridge ----
@@ -124,8 +141,11 @@ class PhoneTest {
             if (found == "true") shot("${i + 2}-${name.lowercase()}")
         }
         // The web part must have told Android which trains to look after.
-        save("watch.json", store.get(Watches.MORNING) ?: store.get(Watches.TRIP) ?: "none")
-        assertNotNull("setWatch was never called", store.get(Watches.LAST))
+        waitFor("the plan of the web part") { store.get(Watches.WEEK) != null }
+        save("week.json", store.get(Watches.WEEK)!!)
+        val week = Watches.week(store)
+        assertTrue("the usual morning has trains", week.routine.legs.isNotEmpty())
+        assertTrue("today and the next days", week.days.size >= 7)
     }
 
     @Test
@@ -142,7 +162,9 @@ class PhoneTest {
         val may = Json.obj(js("GoLocalNative.permissions()"))!!
         assertEquals(true, may["notifications"])
         assertEquals(true, may["exactAlarms"])
+        assertTrue(may.text("location") in listOf("off", "open", "always"))
         assertEquals(BuildConfig.VERSION_NAME, js("GoLocalNative.version()"))
+        assertTrue(BuildConfig.VERSION_NAME, BuildConfig.VERSION_NAME.startsWith("2.0."))
         js("GoLocalNative.testAlert()")
         waitFor("test alert") { titles().any { it.startsWith("Leave home now / ") } }
         // The page cannot leave our own address.
@@ -164,7 +186,7 @@ class PhoneTest {
         lines.add("India time $now, ${table.trips.count { it.running() }} of ${table.trips.size} trains running, timetable from ${table.source}")
         var answers = 0
         for (trip in picked) {
-            val (status, body) = fetch(LiveFetcher.url(trip.id, trip.line), 12_000)
+            val (status, body) = fetch(Outside.url(trip.id, trip.line), 12_000)
             val report = LiveReport.parse(trip.id, status, body, System.currentTimeMillis())
             if (status != 0) answers++
             lines.add("${trip.id} ${trip.line} ${trip.stops.first().code} ${fmt(trip.stops.first().time)} -> ${trip.stops.last().code}: HTTP $status, ${report.reason}, delay ${report.delay}, ${body.take(300)}")
@@ -191,40 +213,105 @@ class PhoneTest {
         assertFalse("a second try the same day does nothing", TimetableSync(app).run(force = false).updated)
     }
 
+    @Test
+    fun a6_newsOfTheRealSite() {
+        openApp()
+        val (status, body) = fetch(LineInfo.URL, 20_000)
+        val today = LocalDate.now()
+        val info = Outside.line(20_000, today)
+        save("news.json", body)
+        save("news.txt", "HTTP $status, ${body.length} characters\n$info\nslow ${info?.isSlow}, bad ${info?.isBad}, words: ${info?.words()}")
+        assumeTrue("The site could not be reached from this machine", status == 200)
+        assertNotNull("the news can be read", info)
+    }
+
+    /** On his phone the page is taken away after 15 minutes in the background. It must come back by itself. */
+    @Test
+    fun a7_aFreedPageComesBack() {
+        openApp()
+        val activity = screen!!
+        device.pressHome()
+        waitFor("the app is behind") { !Events.onScreen }
+        test.runOnMainSync { activity.freePage() }
+        assertNull(activity.page)
+        assertEquals("nothing is asked while nobody looks", "null", js("1"))
+        openApp()
+        assertNotNull(screen?.page)
+        assertEquals("true", js("!!window.GoLocalNative"))
+    }
+
     // ---- alerts ----
 
     @Test
-    fun b1_leaveAlert() {
-        val (first, _) = usual()
-        val said = AlertRunner(app, clock(first - 13), { emptyMap() }, { }).leave()
-        assertEquals("Leave home now", said.single().title)
-        assertTrue(said.single().text, said.single().text.startsWith("Catch the ${fmt(first)} to Panvel"))
-        waitFor("leave alert") { titles().any { it == "Leave home now / " + said.single().text } }
-        assertEquals(Notifier.LEAVE, notes.activeNotifications.single { it.id == Notifier.ID_LEAVE }.notification.channelId)
-        assertEquals("never twice", 0, AlertRunner(app, clock(first - 12), { emptyMap() }, { }).leave().size)
+    fun b1_leaveAlertWithButtons() {
+        val (first, second) = usual()
+        Events.visible = false
+        val slow = LineInfo(12, 3)
+        round(first - 18, line = slow)
+        val said = round(first - 13).single()
+        assertEquals("Leave home now", said.title)
+        assertTrue(said.text, said.text.startsWith("Catch the ${fmt(first)} to Panvel"))
+        assertTrue(said.text, said.text.endsWith("Harbour line 12 min late. Today is a test."))
+        waitFor("leave alert") { titles().any { it == "Leave home now / " + said.text } }
+        val shown = notes.activeNotifications.single { it.id == Notifier.ID_LEAVE }.notification
+        assertEquals(Notifier.LEAVE, shown.channelId)
+        assertEquals(listOf("Left home", "Leave today"), shown.actions.map { it.title.toString() })
         shade("5-leave-alert")
+        assertEquals("never twice", 0, round(first - 12).size)
+        val last = round(first - 8).single()
+        assertEquals("Last call for the ${fmt(first)}", last.title)
+        assertEquals("Leave now, or take the ${fmt(first + 9)}.", last.text)
+        waitFor("it replaces the first one") { titles().any { it.startsWith(last.title) } && titles().none { it.startsWith("Leave home now") } }
+        shade("6-last-call")
+        assertTrue("$second", second > first)
+        save("wakes.json", store.get(Wake.KEY) ?: "none")
+        assertEquals("every wake-up is in the log", listOf("last-call", "step", "leave", "check"), (Json.parse(store.get(Wake.KEY)!!) as List<*>).map { Json.asMap(it)!!.text("why") })
+    }
+
+    /** The real buttons, pressed as Android does it. */
+    @Test
+    fun b2_buttonsOfTheLeaveAlert() {
+        usual()
+        val today = LocalDate.now()
+        val alert = Alert(Alert.Kind.LEAVE, "Leave home now", "Catch the 7:23 to Panvel, platform 1.", "main", 0, "98029")
+        Notifier.post(app, alert, true)
+        waitFor("leave alert") { notes.activeNotifications.any { it.id == Notifier.ID_LEAVE } }
+        press(Notifier.ID_LEAVE, "Left home")
+        waitFor("the alert goes") { notes.activeNotifications.none { it.id == Notifier.ID_LEAVE } }
+        assertNull("today stays on", store.get(Phone.TODAY))
+
+        // Today must be on before "Leave today" can switch it off.
+        store.set(Watches.DAYS, "{\"$today\":{\"kind\":\"work\"}}")
+        store.set(Reminder.KEY, "{\"date\":\"$today\",\"at\":1439,\"leaveBy\":1440,\"seatDep\":1440,\"home\":1441}")
+        Notifier.post(app, alert, true)
+        waitFor("leave alert again") { notes.activeNotifications.any { it.id == Notifier.ID_LEAVE } }
+        press(Notifier.ID_LEAVE, "Leave today")
+        waitFor("today is off") { TodayOverride.parse(store.get(Phone.TODAY)) == TodayOverride(today, false) }
+        waitFor("everything goes") { notes.activeNotifications.none { it.id == Notifier.ID_LEAVE } && store.get(Reminder.KEY) == null }
+        val tomorrow = today.plusDays(1).atStartOfDay()
+        waitFor("no alarm is left for today") {
+            val plan = Json.obj(store.get(Phone.ALARMS))!!
+            listOf("leave", "check", "day", "reminder").all { plan.text(it) == null || LocalDateTime.parse(plan.text(it)) >= tomorrow }
+        }
     }
 
     @Test
-    fun b2_lateAlerts() {
+    fun b3_lateAlerts() {
         val (first, second) = usual()
         Events.visible = false
-        val plan = Watches.morning(store)!!
-        val id = plan.legs[0].tripId
-        fun round(minute: Int, delay: Int) = clock(minute).let { c ->
-            AlertRunner(app, c, { legs -> legs.filter { it.tripId == id }.associate { it.tripId to LiveReport(delay, c.millis(), "ok") } }, { }).check()
-        }
-        assertEquals(emptyList<Any>(), round(first - 18, 2))
-        assertEquals("You still catch the ${fmt(second)} at Panvel.", round(first - 15, 8).single().text)
-        assertEquals(emptyList<Any>(), round(first - 12, 9))
-        val lost = round(first - 9, 15).single()
+        store.set(Phone.ALERT_STATE, AlertState(day, leaveDone = true, answered = true, lineDone = true).toJson())
+        assertEquals(emptyList<Alert>(), round(first - 18, 2))
+        assertEquals("You still catch the ${fmt(second)} at Panvel.", round(first - 13, 8).single().text)
+        assertEquals(emptyList<Alert>(), round(first - 8, 9))
+        val lost = round(first - 3, 15).single()
         assertEquals("Your ${fmt(first)} is 15 min late", lost.title)
         assertEquals("You would miss the ${fmt(second)}. Tap to choose another way.", lost.text)
         waitFor("late alert") { titles().any { it == lost.title + " / " + lost.text } }
-        shade("6-late-alert")
+        shade("7-late-alert")
 
         // Tapping it opens the app.
         // A real tap: Android refuses to open a screen when the app itself sends this from the background.
+        notes.cancel(Notifier.ID_STEP)
         device.openNotification()
         val row = device.findObject(UiSelector().text(lost.title))
         assertTrue("the alert is in the list", row.waitForExists(15_000))
@@ -232,42 +319,264 @@ class PhoneTest {
         row.click()
         waitFor("the app opens") { Events.visible }
         SystemClock.sleep(3000)
-        shot("7-after-tap")
+        shot("8-after-tap")
         device.pressHome()
+        waitFor("the app is behind") { !Events.visible }
 
         // "Leave today" silences everything and takes the alerts away.
-        Events.visible = false
+        usual()
         store.set(Phone.TODAY, TodayOverride(day, false).toJson())
-        assertEquals(emptyList<Any>(), round(first - 6, 30))
+        assertEquals(emptyList<Alert>(), round(first - 6, 30))
         store.set(Phone.TODAY, TodayOverride(LocalDate.now(), false).toJson())
         Today.apply(app)
         waitFor("alerts are gone") { notes.activeNotifications.none { it.id == Notifier.ID_LATE } }
     }
 
     @Test
-    fun b3_realReceiversAndRestart() {
+    fun b4_noSignAndTheLine() {
+        val (first, _) = usual()
+        Events.visible = false
+        fun silent(minute: Int, near: Int?, line: LineInfo? = null) = clock(minute).let { c ->
+            AlertRunner(app, c, { ask -> Answers(ask.trains.associate { it.tripId to if (it.tripId.startsWith("N") && near != null) LiveReport(near, c.millis(), "ok") else LiveReport(null, 0L, "no-report") }, line) }, { }).wake()
+        }
+        val bad = silent(first - 18, null, LineInfo(4, 22)).single()
+        assertEquals("Harbour line is 22 min late", bad.title)
+        assertEquals("Leave as planned or look for another way. Tap to see.", bad.text)
+        silent(first - 13, null)
+        // "Left home": no last call.
+        AlertRunner(app, clock(first - 12), schedule = { }).leftHome()
+        val sign = silent(first - 8, 3).single()
+        assertEquals("No sign of your ${fmt(first)}", sign.title)
+        assertEquals("Look at the indicator. Next: ${fmt(first + 9)}.", sign.text)
+        waitFor("both alerts") { titles().count { it.startsWith("No sign of your") || it.startsWith("Harbour line is") } == 2 }
+        shade("9-no-sign")
+        assertEquals("once", 0, silent(first - 5, 3).size)
+    }
+
+    @Test
+    fun b5_lockScreenStep() {
+        val (first, second) = usual()
+        Events.visible = false
+        round(first - 13)
+        waitFor("the step") { stepText()?.startsWith("${fmt(first)} to Panvel") == true }
+        val shown = notes.activeNotifications.single { it.id == Notifier.ID_STEP }.notification
+        assertEquals(Notifier.STEP, shown.channelId)
+        assertEquals("silent, but on the lock screen", NotificationManager.IMPORTANCE_LOW, notes.getNotificationChannel(Notifier.STEP).importance)
+        assertTrue(shown.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertTrue(shown.extras.getBoolean(Notifier.EXTRA_PROMOTE))
+        assertEquals(fmt(first), shown.extras.getString(Notifier.EXTRA_SHORT_TEXT))
+        assertEquals("the clock counts to the departure", clock(first).millis(), shown.`when`)
+        assertTrue(shown.extras.getBoolean("android.showChronometer") && shown.extras.getBoolean("android.chronometerCountDown"))
+        assertTrue("Android takes it away by itself", shown.timeoutAfter > 0)
+        assertEquals(listOf("Missed it"), shown.actions.map { it.title.toString() })
+        round(first)
+        waitFor("riding") { stepText()?.startsWith("Get down at Panvel") == true }
+        round(second - 10)
+        waitFor("changing") { stepText()?.startsWith("${fmt(second)} to ") == true }
+
+        // Swiped away: it stays away for this trip.
+        notes.cancel(Notifier.ID_STEP)
+        waitFor("swiped") { stepText() == null }
+        round(second - 7)
+        round(second)
+        SystemClock.sleep(1000)
+        assertNull("it stays away", stepText())
+
+        // The look, with the real clock. The emulator's lock screen has no PIN.
+        val now = LocalDateTime.now()
+        val minute = now.hour * 60 + now.minute + 8
+        Notifier.showStep(app, StepNote("office", "${fmt(minute)} to Panvel, platform 1", "Khandeshwar. On time", fmt(minute), minute, minute + 70, "98029"), now.toLocalDate(), ZoneId.systemDefault())
+        waitFor("the step again") { stepText() != null }
+        shade("10-step")
+        device.sleep()
+        SystemClock.sleep(2000)
+        device.wakeUp()
+        SystemClock.sleep(3000)
+        shot("11-step-on-the-lock-screen")
+        save("step.txt", device.executeShellCommand("dumpsys notification --noredact").lines().filter { "golocal" in it || "promoted" in it.lowercase() || "shortCritical" in it }.joinToString("\n"))
+        device.executeShellCommand("wm dismiss-keyguard")
+        SystemClock.sleep(1000)
+        device.pressHome()
+        Notifier.clearTrip(app)
+        waitFor("the step goes with the trip") { stepText() == null }
+    }
+
+    @Test
+    fun b6_didYouMissIt() {
+        for (permission in listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+            test.uiAutomation.grantRuntimePermission(app.packageName, permission)
+        }
+        assertEquals("always", Place.permission(app))
+        // The real thing once: whatever the emulator says, it must come back in time and not crash.
+        val began = SystemClock.elapsedRealtime()
+        val here = Place.json(app)
+        save("place.txt", here.replace(Regex("-?\\d+\\.\\d+"), "#") + " after ${SystemClock.elapsedRealtime() - began} ms")
+        assertTrue(SystemClock.elapsedRealtime() - began < 12_000)
+        assertNotNull(Json.obj(here)!!["ok"])
+
+        val (first, second) = usual(location = "always")
+        Events.visible = false
+        store.set(Phone.ALERT_STATE, AlertState(day, leaveDone = true, answered = true, lineDone = true).toJson())
+        val home = Fix(19.0080, 73.0955, 30.0)
+        val asked = ArrayList<Ask>()
+        val said = AlertRunner(app, clock(first + 5), { asked.add(it); Answers(emptyMap(), null, home) }, { }).wake().single()
+        assertEquals("a look at the place, and no internet", listOf(0, 0), asked.map { it.requests })
+        assertEquals("Did you miss the ${fmt(first)}?", said.title)
+        assertEquals("You still seem to be near Khandeshwar.", said.text)
+        waitFor("the question") { titles().any { it.startsWith(said.title) } }
+        val shown = notes.activeNotifications.single { it.id == Notifier.ID_PLACE }.notification
+        assertEquals(listOf("Missed it", "I'm on it"), shown.actions.map { it.title.toString() })
+        shade("12-did-you-miss-it")
+        val saved = store.get(Places.KEY)!!
+        save("places.json", saved)
+        assertFalse("no coordinates are kept", saved.contains("19.0") || saved.contains("73.0"))
+        AlertRunner(app, clock(first + 6), schedule = { }).onIt(said.tripId!!)
+        assertEquals("on", Places.parse(store.get(Places.KEY)).single().answer)
+        waitFor("the question goes") { notes.activeNotifications.none { it.id == Notifier.ID_PLACE } }
+        assertTrue(second > first)
+    }
+
+    @Test
+    fun b7_reminder() {
         usual()
+        store.set(Reminder.KEY, "{\"date\":\"$day\",\"at\":1081,\"leaveBy\":1091,\"seatDep\":1114,\"home\":1166}")
+        val said = AlertRunner(app, clock(1081), schedule = { }).remind()!!
+        assertEquals("Leave office by 6:11", said.title)
+        assertEquals("For the 6:34 seat train. Home 7:26.", said.text)
+        waitFor("reminder") { titles().any { it.startsWith(said.title) } }
+        assertNull("only once", store.get(Reminder.KEY))
+        // Through the bridge, with the real alarm.
+        openApp()
+        val at = LocalDateTime.now().plusMinutes(90)
+        val minute = at.hour * 60 + at.minute
+        js("GoLocalNative.setReminder(JSON.stringify({date:'${at.toLocalDate()}',at:$minute,leaveBy:${minute + 10},seatDep:${minute + 30},home:${minute + 80}}))")
+        waitFor("its alarm") { "com.badshah.golocal.alarm.REMIND" in waiting() }
+        js("GoLocalNative.setReminder('')")
+        waitFor("no alarm") { "com.badshah.golocal.alarm.REMIND" !in waiting() }
+    }
+
+    // ---- alarms ----
+
+    /** Our alarms that wait in Android now. The history at the end of the list is left out. */
+    private fun waiting(): List<String> = device.executeShellCommand("dumpsys alarm").lines().map { it.trim() }
+        .filter { it.startsWith("tag=*") && "com.badshah.golocal.alarm." in it }.map { it.substringAfter(":") }
+
+    @Test
+    fun c1_realReceiversAndRestart() {
+        val (first, _) = usual()
         Alarms.cancelAll(app)
+        waitFor("all alarms are cancelled") { waiting().isEmpty() }
         store.remove(Phone.ALARMS)
         SystemReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
         waitFor("alarms after a restart") { store.get(Phone.ALARMS) != null }
         val times = Json.obj(store.get(Phone.ALARMS))!!
         save("alarms.txt", store.get(Phone.ALARMS) + "\n" + device.executeShellCommand("dumpsys alarm"))
         for (name in listOf("leave", "check", "day")) assertNotNull(name, times[name])
-        assertTrue("leave home at 13 minutes before the train", LocalDateTime.parse(times.text("leave")).minute == (usual().first - 13) % 60)
+        assertNull("no widget, no midnight", times["widget"])
+        assertEquals(listOf(Alarms.CHECK, Alarms.DAY, Alarms.LEAVE), waiting().sorted())
+        val leave = LocalDateTime.parse(times.text("leave"))
+        assertTrue("$leave", leave.hour * 60 + leave.minute in listOf(first - 13, first - 8))
 
         // The real receivers with the real clock: nothing may crash, and the next alarms must be there afterwards.
-        for (action in listOf(Alarms.DAY, Alarms.CHECK, Alarms.LEAVE)) {
+        for (action in listOf(Alarms.DAY, Alarms.CHECK, Alarms.LEAVE, Alarms.REMIND, Alarms.WIDGET)) {
             store.remove(Phone.ALARMS)
             AlarmReceiver().onReceive(app, Intent(action))
             waitFor("alarms after $action") { store.get(Phone.ALARMS) != null }
         }
     }
 
+    /** His most important wish: on days off the phone has nothing to do for this app. */
+    @Test
+    fun c2_daysOffHaveNoAlarms() {
+        usual()
+        Alarms.reschedule(app)
+        assertTrue("the usual alarms", waiting().isNotEmpty())
+        val today = LocalDate.now()
+        val marks = (0L..12L).associate { today.plusDays(it).toString() to linkedMapOf("kind" to if (it % 2 == 0L) DayMark.LEAVE else DayMark.HOLIDAY) }
+        openApp()
+        js("GoLocalNative.set('days',${Json.quote(Json.write(marks))})")
+        waitFor("no alarm at all") { waiting().isEmpty() }
+        save("day-off.txt", store.get(Phone.ALARMS) + "\n" + device.executeShellCommand("dumpsys alarm").lines().filter { "golocal" in it }.joinToString("\n"))
+        js("GoLocalNative.set('days','{}')")
+        waitFor("they come back") { Alarms.LEAVE in waiting() }
+    }
+
+    /** The files that version 1 left on his phone. */
+    @Test
+    fun c3_updateFromVersionOne() {
+        val week = store.get(Watches.WEEK)
+        try {
+            store.remove(Watches.WEEK)
+            fun leg(id: String, line: String, from: String, to: String, dep: Int, arr: Int) = mapOf("tripId" to id, "line" to line, "from" to from, "to" to to, "dep" to dep, "arr" to arr)
+            store.set(
+                "watch_morning",
+                Json.write(
+                    mapOf(
+                        "v" to 1, "dir" to "office", "date" to null, "legs" to listOf(leg("98029", "harbour", "KLMG", "PNVL", 443, 448), leg("99018", "trans", "PNVL", "DIGH", 463, 511)),
+                        "changeMin" to 5, "lateAlertMin" to 5, "leaveLeadMin" to 13, "alerts" to true, "vibrate" to true, "walkEndMin" to 10, "endName" to "office",
+                    ),
+                ),
+            )
+            store.remove(Phone.ALARMS)
+            SystemReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+            waitFor("alarms after the update") { store.get(Phone.ALARMS) != null }
+            assertNotNull("the 7:10 still rings", Json.obj(store.get(Phone.ALARMS))!!["leave"])
+        } finally {
+            store.remove("watch_morning")
+            if (week != null) store.set(Watches.WEEK, week)
+        }
+    }
+
+    // ---- backup and updates ----
+
+    @Test
+    fun d1_backupThereAndBack() {
+        val json = Json.write(linkedMapOf("app" to "GoLocal", "v" to 1, "trips" to (1..400).map { mapOf("id" to "t$it", "text" to "\u0939\"\\\n") }))
+        val file = File(app.cacheDir, "test-backup.json")
+        file.writeText("x".repeat(200_000))
+        Backup.keep(app, json)
+        assertEquals("{\"ok\":true,\"error\":null}", Backup.write(app, Uri.fromFile(file)))
+        assertEquals("an older, longer file leaves nothing behind", json, file.readText())
+        val back = Json.obj(Backup.read(app, Uri.fromFile(file)))!!
+        assertEquals(true, back["ok"])
+        assertEquals(json, back.text("text"))
+        assertEquals("the dialog was closed", false, Json.obj(Backup.read(app, null))!!["ok"])
+        assertEquals(false, Json.obj(Backup.read(app, Uri.fromFile(File(app.cacheDir, "nothing.json"))))!!["ok"])
+        file.delete()
+
+        // The page puts the parts back into the store, piece by piece.
+        openApp()
+        js("GoLocalNative.set('selftest',JSON.stringify(JSON.parse(${Json.quote(json)}).trips))")
+        assertEquals(400, (Json.parse(store.get("selftest")!!) as List<*>).size)
+        store.remove("selftest")
+    }
+
+    @Test
+    fun d2_updateFile() {
+        // Before the first release there is no file yet: a calm answer, no crash.
+        val real = Updates.check(app)
+        save("update.txt", real)
+        val answer = Json.obj(real)!!
+        assertTrue(real, answer["available"] is Boolean && answer["error"] in listOf(null, "offline", "site"))
+        // Our own app file passes the check, and another app does not.
+        fun update(code: Long) = Update(code, "2.0.x", Update.FOLDER + "GoLocal.apk", "0".repeat(64), 1, emptyList())
+        val mine = File(app.applicationInfo.sourceDir)
+        Updates.inspect(app, update(BuildConfig.VERSION_CODE.toLong()), mine)
+        fun refused(code: Long, file: File) = try {
+            Updates.inspect(app, update(code), file)
+            false
+        } catch (e: java.io.IOException) {
+            true
+        }
+        assertTrue("another version", refused(BuildConfig.VERSION_CODE + 1L, mine))
+        assertTrue("another app", refused(BuildConfig.VERSION_CODE.toLong(), File(test.context.applicationInfo.sourceDir)))
+        assertTrue("no app", refused(1, File(app.cacheDir, "nothing.apk")))
+    }
+
     // ---- widget ----
 
     @Test
-    fun c1_widgetSwitch() {
+    fun e1_widgetSwitch() {
         val before = WidgetText.of(LocalDate.now(), Today.current(app)).on
         SwitchWidget().onReceive(app, Intent(SwitchWidget.TOGGLE))
         waitFor("switched") { WidgetText.of(LocalDate.now(), Today.current(app)).on != before }
@@ -279,13 +588,14 @@ class PhoneTest {
     }
 
     @Test
-    fun c2_widgetLooks() {
+    fun e2_widgetLooks() {
         val wed = LocalDate.of(2026, 12, 23)
         val sat = LocalDate.of(2026, 12, 26)
         val states = listOf(
             "on" to WidgetText.of(wed, null),
             "off" to WidgetText.of(wed, TodayOverride(wed, false)),
             "weekend" to WidgetText.of(sat, null),
+            "holiday" to WidgetText.of(wed, null, mapOf(wed to DayMark(DayMark.HOLIDAY)), "Christmas"),
         )
         for (night in listOf(false, true)) {
             val config = Configuration(app.resources.configuration).apply {
@@ -310,22 +620,51 @@ class PhoneTest {
 
     // ---- helpers ----
 
-    /** Departure of his two usual trains. When the web part has not set a plan yet, the 7:23 and the 7:43. */
-    private fun usual(): Pair<Int, Int> {
+    /**
+     * Departure of his two usual trains (the 7:23 and the 7:43 of the stored timetable), and the plan with them in the
+     * store, written as the web part writes it.
+     */
+    private fun usual(location: String = "off"): Pair<Int, Int> {
         val table = Timetable.parse(store.get(Phone.TIMETABLE))!!
         fun leg(from: String, to: String, dep: Int): Map<String, Any?> {
             val t = table.trips.filter { it.goes(from, to) && 3 in it.days }.minByOrNull { Math.abs(it.stop(from)!!.time - dep) }!!
-            return mapOf("tripId" to t.id, "line" to t.line, "from" to from, "to" to to, "dep" to t.stop(from)!!.time, "arr" to t.stop(to)!!.time)
+            val at = t.stop(from)!!.time
+            return linkedMapOf(
+                "tripId" to t.id, "line" to t.line, "from" to from, "to" to to, "dep" to at, "arr" to t.stop(to)!!.time, "terminus" to to,
+                "runStart" to at - 60, "startsHere" to false,
+                "near" to (1..3).map { linkedMapOf("tripId" to "N$it", "line" to t.line, "runStart" to at - 60 - it) },
+            )
         }
-        val plan = mapOf(
-            "v" to 1, "dir" to "office", "date" to null, "legs" to listOf(leg("KLMG", "PNVL", 443), leg("PNVL", "DIGH", 463)),
-            "changeMin" to 5, "lateAlertMin" to 5, "leaveLeadMin" to 13, "alerts" to true, "vibrate" to true, "walkEndMin" to 10, "endName" to "office",
+        val legs = listOf(leg("KLMG", "PNVL", 443), leg("PNVL", "DIGH", 463))
+        val first = legs[0]["dep"] as Int
+        val morning = linkedMapOf(
+            "date" to null, "on" to true, "dir" to "office", "legs" to legs, "next" to mapOf("dep" to first + 9, "to" to "PNVL"),
+            "sample" to emptyList<Any>(), "leaveAt" to first - 13, "windowFrom" to first - 18, "windowUntil" to 570, "reachPlace" to 521,
+            "extra" to listOf("Today is a test."), "holiday" to null, "offText" to null,
         )
-        Watches.save(store, Json.write(plan))
+        val week = linkedMapOf(
+            "v" to 2, "days" to emptyList<Any>(), "routine" to morning, "changeMin" to 5, "lateAlertMin" to 5, "leaveLeadMin" to 13, "lastCallMin" to 5,
+            "alerts" to true, "vibrate" to true, "lockStep" to true, "location" to location, "walkEndMin" to mapOf("office" to 10, "home" to 5),
+        )
+        Watches.save(store, Json.write(week))
         store.set(Phone.ALERT_STATE, AlertState(day).toJson())
-        val legs = Watches.engine(store).legsFor(Watches.morning(store)!!, day)
-        return legs[0].dep to legs[1].dep
+        return first to (legs[1]["dep"] as Int)
     }
+
+    /** One wake-up at this minute. His first train reports [delay], and nobody else reports anything. */
+    private fun round(minute: Int, delay: Int = 0, line: LineInfo? = null): List<Alert> {
+        val c = clock(minute)
+        val mine = Phone.engine(app).routine.legs.first().tripId
+        return AlertRunner(
+            app, c,
+            { ask -> Answers(ask.trains.associate { it.tripId to if (it.tripId == mine) LiveReport(delay, c.millis(), "ok") else LiveReport(null, 0L, "error") }, line ?: LineInfo()) },
+            { },
+        ).wake()
+    }
+
+    private fun press(id: Int, words: String) = notes.activeNotifications.single { it.id == id }.notification.actions.single { it.title.toString() == words }.actionIntent.send()
+
+    private fun stepText(): String? = notes.activeNotifications.firstOrNull { it.id == Notifier.ID_STEP }?.notification?.extras?.getCharSequence("android.title")?.toString()
 
     private fun clock(minute: Int): Clock {
         val zone = ZoneId.systemDefault()

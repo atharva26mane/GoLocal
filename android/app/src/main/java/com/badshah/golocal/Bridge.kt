@@ -9,8 +9,10 @@ import android.os.VibratorManager
 import android.webkit.JavascriptInterface
 import com.badshah.golocal.logic.Alert
 import com.badshah.golocal.logic.Json
+import com.badshah.golocal.logic.Reminder
 import com.badshah.golocal.logic.WatchEngine
 import com.badshah.golocal.logic.Watches
+import java.io.IOException
 import java.time.LocalDate
 import java.util.concurrent.Executors
 
@@ -30,10 +32,12 @@ internal class Bridge(private val activity: MainActivity) {
         if (key == null || json == null) return
         when (key) {
             Phone.TODAY -> setToday(json)
-            Watches.LAST -> setWatch(json)
+            Watches.WEEK, Watches.OLD -> setWatch(json)
+            Reminder.KEY -> setReminder(json)
             else -> {
                 store.set(key, json)
-                if (key == Phone.TIMETABLE) reschedule()
+                if (key == Phone.TIMETABLE) Phone.inBackground { Alarms.reschedule(app) }
+                if (key == Watches.DAYS) Phone.inBackground { Today.apply(app) }
             }
         }
     }
@@ -41,6 +45,8 @@ internal class Bridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun httpGet(reqId: String?, url: String?, timeoutMs: Int) {
         if (reqId == null) return
+        // The page has nothing to ask while nobody sees it.
+        if (!Events.onScreen) return activity.answer(reqId, 0, "")
         NET.execute {
             val reply = Phone.http.text(url ?: "", timeoutMs.coerceIn(1_000, 60_000))
             activity.answer(reqId, reply.status, reply.body)
@@ -49,8 +55,24 @@ internal class Bridge(private val activity: MainActivity) {
 
     @JavascriptInterface
     fun setWatch(json: String?) {
+        // The page sends its plan often. Only a new one is work.
+        if (json != null && json == store.get(Watches.WEEK)) return
         Watches.save(store, json ?: "")
-        reschedule()
+        Phone.inBackground {
+            AlertRunner(app).planChanged()
+            // The name of a holiday may be new.
+            SwitchWidget.refresh(app)
+        }
+    }
+
+    /** "Left home": no last call. */
+    @JavascriptInterface
+    fun leftHome() = Phone.inBackground { AlertRunner(app).leftHome() }
+
+    @JavascriptInterface
+    fun setReminder(json: String?) {
+        if (json == null || Reminder.parse(json) == null) store.remove(Reminder.KEY) else store.set(Reminder.KEY, json)
+        Phone.inBackground { Alarms.reschedule(app) }
     }
 
     @JavascriptInterface
@@ -61,9 +83,7 @@ internal class Bridge(private val activity: MainActivity) {
 
     @JavascriptInterface
     fun syncTimetable(force: Boolean) = Phone.inBackground {
-        val outcome = TimetableSync(app).run(force)
-        if (!outcome.ok) SyncWorker.enqueue(app, restart = false)
-        Events.send("timetable", outcome.toJson())
+        Events.send("timetable", TimetableSync(app).run(force).toJson())
     }
 
     @JavascriptInterface
@@ -76,11 +96,10 @@ internal class Bridge(private val activity: MainActivity) {
 
     @JavascriptInterface
     fun testAlert() {
-        val plan = Watches.morning(store)
-        val words = plan?.takeIf { it.legs.isNotEmpty() }
-            ?.let { WatchEngine.leaveAlert(Watches.engine(store).legsFor(it, LocalDate.now()).first().copy(runs = true)).text }
-            ?: "Catch the 7:23 to Panvel, platform 1."
-        Notifier.test(app, Alert(Alert.Kind.LEAVE, "Leave home now", "$words This is a test.", "main", 0), plan?.vibrate != false)
+        val engine = Phone.engine(app)
+        val first = engine.legsFor(engine.routine, LocalDate.now()).firstOrNull()
+        val words = first?.let { WatchEngine.leaveAlert(it.copy(runs = true)).text } ?: "Catch the 7:23 to Panvel, platform 1."
+        Notifier.test(app, Alert(Alert.Kind.LEAVE, "Leave home now", "$words This is a test.", "main", 0), engine.vibrate)
     }
 
     @JavascriptInterface
@@ -107,7 +126,33 @@ internal class Bridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun exit() = activity.runOnUiThread { activity.leave() }
 
-    private fun reschedule() = Phone.inBackground { Alarms.reschedule(app) }
+    /** One position for the page. Only while he sees the app. */
+    @JavascriptInterface
+    fun locate(reqId: String?) {
+        if (reqId == null) return
+        Phone.inBackground { activity.place(reqId, if (Events.onScreen) Place.json(app) else "{\"ok\":false,\"why\":\"off\"}") }
+    }
+
+    @JavascriptInterface
+    fun saveFile(name: String?, json: String?) {
+        if (name == null || json == null) return
+        try {
+            Backup.keep(app, json)
+        } catch (e: IOException) {
+            Events.send("file", "{\"ok\":false,\"error\":\"write\"}")
+            return
+        }
+        activity.runOnUiThread { activity.askWhereToSave(name) }
+    }
+
+    @JavascriptInterface
+    fun openFile() = activity.runOnUiThread { activity.askWhichFile() }
+
+    @JavascriptInterface
+    fun checkUpdate() = Phone.inBackground { Events.send("update", Updates.check(app)) }
+
+    @JavascriptInterface
+    fun installUpdate() = activity.runOnUiThread { activity.installUpdate() }
 
     companion object {
         const val NAME = "GoLocalNative"
@@ -117,6 +162,7 @@ internal class Bridge(private val activity: MainActivity) {
             linkedMapOf(
                 "notifications" to context.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
                 "exactAlarms" to context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(),
+                "location" to Place.permission(context),
                 "battery" to context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
             ),
         )

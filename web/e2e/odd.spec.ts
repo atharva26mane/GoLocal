@@ -1,13 +1,13 @@
 /** Odd things a real day brings: double taps, a full phone, broken files, a slow site, a new timetable on the way. */
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import type { Session, Timetable, Trip, TripRecord } from '../src/core/index.ts';
-import { event, expect, hero, log, minute, nothingCut, open, screen, stored, test, until } from './helpers.ts';
+import type { Session, Timetable, Trip, TripRecord, WatchWeek } from '../src/core/index.ts';
+import { event, expect, hero, liveAsked, log, minute, nothingCut, open, screen, settings, stored, test, until } from './helpers.ts';
 
 const btn = (p: Page, n: string | RegExp) => p.getByRole('button', { name: n }).first();
 const big = (p: Page) => hero(p).locator('.hero-time');
 const tab = (p: Page, n: string) => p.getByRole('navigation').getByRole('button', { name: n }).click();
-const asked = async (p: Page) => (await log(p)).filter((x) => x[0] === 'http').map((x) => new URL(x[1] as string).searchParams.get('train'));
+const asked = liveAsked;
 const exits = async (p: Page) => (await log(p)).filter((x) => x[0] === 'exit').length;
 const phone = (p: Page) => p.evaluate(() => Object.fromEntries(['session', 'trips', 'watch', 'today', 'learn'].map((k) => [k, localStorage.getItem('gl:' + k)])));
 const seed = () => JSON.parse(readFileSync(new URL('../src/core/seed.json', import.meta.url), 'utf8')) as Timetable;
@@ -41,7 +41,7 @@ test('a double tap presses only what he saw', async ({ page }) => {
   await screen(page, 'plan');
   await expect(hero(page).locator('h1')).toHaveText('Stay in your seat');
   await until(page, '11:30');
-  await tab(page, 'Settings');
+  await settings(page, /^My rules/);
   await page.waitForTimeout(500);
   await twice(/^Reach office by/); // the sheet stays open
   await expect(page.getByRole('dialog')).toHaveCount(1);
@@ -93,7 +93,7 @@ test('a new timetable on the way: the 7:43 leaves at 7:40, then it is gone', asy
   await expect(page.locator('.step.end')).toContainText('8:38');
   await until(page, '7:30');
   await expect(big(page)).toHaveText('7:40');
-  await expect.poll(async () => (await stored<{ legs: { dep: number }[] }>(page, 'watch')).legs.map((l) => l.dep)).toEqual([443, 460]);
+  await expect.poll(async () => (await stored<WatchWeek>(page, 'watch')).days[0]!.legs.map((l) => l.dep)).toEqual([443, 460]);
   const tt = seed();
   await page.evaluate((t) => { localStorage.setItem('gl:timetable', t); window.__golocal!.event('timetable', '{"ok":true,"updated":true}'); }, JSON.stringify({ ...tt, trips: tt.trips.filter((t) => t.id !== '99018'), fetchedAt: '2026-12-23T02:00:00.000Z' }));
   await screen(page, 'choose');
@@ -130,7 +130,7 @@ test('the phone is full: the app goes on and saves again when there is room', as
   await minute(page);
   expect(await stored<TripRecord[]>(page, 'trips')).toHaveLength(1);
   expect(await stored(page, 'settings')).toMatchObject({ theme: 'dark' });
-  expect(await stored(page, 'watch')).toMatchObject({ date: '2026-12-23', legs: [] }); // Android stops the alerts of today
+  expect((await stored<WatchWeek>(page, 'watch')).days[0]).toMatchObject({ date: '2026-12-23', legs: [] }); // Android stops the alerts of today
   expect(bad).toEqual([]);
 });
 
@@ -166,8 +166,9 @@ for (const [key, values] of Object.entries(BROKEN)) test(`broken "${key}" on the
     await btn(page, 'Same train').click();
     await tab(page, 'Trips');
     await screen(page, 'trips');
-    await tab(page, 'Settings');
+    await settings(page, /^My rules/);
     await expect(btn(page, /^Reach office by/)).toContainText('9:00');
+    await settings(page, /^Timetable/);
     await btn(page, /^Changes to my trains/).click();
     await expect(page.locator('.offcard h1')).toHaveText('No changes');
     await expect(page.locator('.app')).not.toContainText(/NaN|undefined/);
@@ -178,7 +179,7 @@ test('broken timetable on a day off: the evening list still opens', async ({ pag
   await open(page, '13:00', { storage: { timetable: { v: 1, fetchedAt: 'x', trips: Array(40).fill({ id: '1' }) } } }, '2026-12-26');
   await btn(page, 'Start today’s schedule').click();
   await screen(page, 'leave');
-  await expect(page.locator('.card .line').first()).toContainText('Khandeshwar');
+  await expect(page.locator('.card .line').first()).toContainText('Home');
 });
 
 test('the site refuses, is busy, breaks, or sends a web page', async ({ page }) => {
@@ -229,7 +230,7 @@ test('test mode: every row, a second late test, and the live reports go on after
   await open(page, '7:17', { live: { 98029: { delay: 2, at: 'CBD BELAPUR' } }, storage: { trips: [TRIP(0), TRIP(1)], learn: { PNVL: { same: 3, changed: 1 } } } });
   await expect(hero(page)).toContainText('2 min late');
   const before = await phone(page);
-  const start = async (row: string | RegExp) => { await page.clock.runFor(6100); await tab(page, 'Settings'); await btn(page, /^Try another time/).click(); await btn(page, row).click(); };
+  const start = async (row: string | RegExp) => { await page.clock.runFor(6100); await settings(page, /^Check the app/); await btn(page, /^Try another time/).click(); await btn(page, row).click(); };
   const rows: [RegExp, string][] = [
     [/^Before leaving home/, 'plan'], [/^At Khandeshwar/, 'plan'], [/^First train is late/, 'choose'], [/^Changing at Panvel/, 'plan'],
     [/^On the train to office/, 'train'], [/^Still at home, late/, 'choose'], [/^Leaving office/, 'leave'], [/^Weekend/, 'off'],
@@ -257,7 +258,7 @@ test('test mode: every row, a second late test, and the live reports go on after
   // The late train of one test is not the late train of the next one.
   await start(/^First train is late/);
   await screen(page, 'choose');
-  await tab(page, 'Settings');
+  await settings(page, /^Check the app/);
   await btn(page, /^Try another time/).click();
   await page.getByLabel('Time').fill('18:00');
   await btn(page, '8 min late').click();
@@ -277,7 +278,7 @@ test('test mode in the morning works after the real trip of today is saved', asy
   await open(page, '8:35');
   await until(page, '8:45');
   expect(await stored<TripRecord[]>(page, 'trips')).toHaveLength(1);
-  await tab(page, 'Settings');
+  await settings(page, /^Check the app/);
   await btn(page, /^Try another time/).click();
   await btn(page, /^Changing at Panvel/).click();
   await screen(page, 'plan');
@@ -297,12 +298,28 @@ test('back button on every page and sheet', async ({ page }) => {
   await event(page, 'back');
   await screen(page, 'trips');
   await tab(page, 'Settings');
-  for (const row of [/^Leave home/, /^Reach office by/, /^Digha Gaon to office/, /^Khandeshwar to home/, /^Time needed to change/, /^Office place/, /^Home screen widget/, /^Changes to my trains/, /^Check live trains/, /^Try another time/]) {
-    await btn(page, row).click();
+  const PAGES: [RegExp, string, RegExp[]][] = [
+    [/^Days/, 'days', [/^Thursday, 24 Dec/]], [/^When GoLocal works/, 'works', [/^Starts at/, /^Stops at/, /^Home screen widget/, /^Days/]], [/^Alerts/, 'alerts', [/^Leave home/]],
+    [/^My rules/, 'rules', [/^Reach office by/, /^Digha Gaon to office/, /^Khandeshwar to home/, /^Time needed to change/, /^Office place/]], [/^Location/, 'location', []],
+    [/^Messages/, 'messages', [/^Office/, /^Home/, /^Friend/]], [/^Timetable/, 'timetable', [/^Changes to my trains/]], [/^Backup/, 'backup', []], [/^App update/, 'update', []],
+    [/^Battery/, 'battery', [/^When GoLocal works/]], [/^Check the app/, 'check', [/^Check live trains/, /^Try another time/]],
+  ];
+  for (const [group, view, rows] of PAGES) {
+    await btn(page, group).click();
+    await screen(page, view);
+    for (const row of rows) {
+      await btn(page, row).click();
+      await event(page, 'back');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await screen(page, view);
+    }
     await event(page, 'back');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
     await screen(page, 'settings');
   }
+  await btn(page, /^Train pass/).click();
+  await event(page, 'back');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await screen(page, 'settings');
   await event(page, 'back');
   await screen(page, 'train');
   expect(await exits(page)).toBe(0);
@@ -381,6 +398,7 @@ test('400 trips: opens at once, the oldest makes room, deleting can be undone', 
 });
 
 test('very narrow, wide, low and with big text', async ({ page }) => {
+  test.setTimeout(120000);
   const sizes = [[320, 640, 100], [430, 932, 100], [320, 640, 130], [320, 640, 200], [430, 932, 200], [780, 360, 100], [780, 360, 200]] as const;
   const check = async () => {
     for (const [width, height, text] of sizes) {
@@ -396,10 +414,21 @@ test('very narrow, wide, low and with big text', async ({ page }) => {
   await check();
   for (const m of ['7:30', '7:50', '8:33', '8:43']) { await until(page, m); await check(); }
   for (const t of ['Trips', 'Settings']) { await tab(page, t); await check(); }
+  for (const g of [/^Days/, /^When GoLocal works/, /^My rules/, /^Location/, /^Messages/, /^Timetable/, /^Backup/, /^App update/, /^Battery/, /^Check the app/]) { await settings(page, g); await check(); }
+  await settings(page, /^Days/);
+  await btn(page, /^Thursday, 24 Dec/).click();
+  await check();
+  await event(page, 'back');
+  await settings(page);
+  await btn(page, /^Train pass/).click();
+  await check();
+  await event(page, 'back');
+  await settings(page, /^Alerts/);
+  await check();
   await btn(page, /^Leave home/).click();
   await check();
   await event(page, 'back');
-  await event(page, 'back');
+  await tab(page, 'Today');
   await until(page, '18:00');
   await btn(page, 'I’m leaving').click();
   await check();

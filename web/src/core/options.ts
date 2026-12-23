@@ -1,13 +1,14 @@
 /** Ways to office (rules 1 to 7). */
-import type { Dir, LiveMap, Option, OptionKind, Settings, StationCode, Timetable } from './types.ts';
+import type { Days, Dir, LiveMap, Option, OptionKind, Settings, StationCode, Timetable } from './types.ts';
 import type { MorningArgs } from './params.ts';
+import { daySettings } from './holidays.ts';
 import { delaysNow } from './delays.ts';
 import type { DelayOf } from './delays.ts';
 import { legOf, serves, serving, stopAt } from './runs.ts';
 import type { Run } from './runs.ts';
 
-/** 7:10, when his morning begins. Only used to find the usual plan of the day. */
-const ROUTINE_LEAVE = 430;
+/** His morning begins this long before office time: 7:10 for 9:00. Only used to find the usual plan of the day. */
+const ROUTINE_MIN = 110;
 const PER_KIND = 3;
 /** past officeBy by up to this much is still offered with "1 min late" */
 const SLIGHTLY_LATE = 5;
@@ -71,26 +72,26 @@ export const firstDep = (o: Option): number => o.legs[0]!.dep;
 const sure = (o: Option) => !o.legs.some((l) => l.mayNotRun);
 const lastId = (o: Option) => o.legs[o.legs.length - 1]!.tripId;
 
-/** by kind: seat, direct, nerul lists for the morning */
-function morningByKind(a: MorningArgs, max: number): Option[][] {
+/** by kind: seat, direct, nerul lists for the morning. Worked out only when asked for. */
+function morningByKind(a: MorningArgs, max: number): (() => Option[])[] {
   const f = finder(a, a.now ?? a.at);
   // A train that goes to Digha Gaon itself is never a "change at Nerul" train.
   const notThrough = (r: Run) => !serves(r, a.from, 'DIGH');
   // No 25 minutes on the platform at Nerul when a later train from here reaches the same second train.
   const nerul = (from: StationCode) => dropLongWaits(f.viaStart('office', 'nerul', from, 'NEU', 'DIGH', a.at, max + 6, notThrough), false, 22).slice(0, max);
   if (a.from === 'KLMG') return [
-    f.viaStart('office', 'seat', 'KLMG', 'PNVL', 'DIGH', a.at, max),
-    f.single('office', 'direct', 'KLMG', 'DIGH', a.at, max),
-    nerul('KLMG'),
+    () => f.viaStart('office', 'seat', 'KLMG', 'PNVL', 'DIGH', a.at, max),
+    () => f.single('office', 'direct', 'KLMG', 'DIGH', a.at, max),
+    () => nerul('KLMG'),
   ];
   if (a.from === 'PNVL') return [
-    f.single('office', 'seat', 'PNVL', 'DIGH', a.at, max, (r) => r.startsAt === 'PNVL'),
-    f.single('office', 'direct', 'PNVL', 'DIGH', a.at, max, (r) => r.startsAt !== 'PNVL'),
-    nerul('PNVL'),
+    () => f.single('office', 'seat', 'PNVL', 'DIGH', a.at, max, (r) => r.startsAt === 'PNVL'),
+    () => f.single('office', 'direct', 'PNVL', 'DIGH', a.at, max, (r) => r.startsAt !== 'PNVL'),
+    () => nerul('PNVL'),
   ];
   return [
-    f.single('office', 'nerul', 'NEU', 'DIGH', a.at, max, (r) => r.startsAt === 'NEU'),
-    f.single('office', 'direct', 'NEU', 'DIGH', a.at, max, (r) => r.startsAt !== 'NEU'),
+    () => f.single('office', 'nerul', 'NEU', 'DIGH', a.at, max, (r) => r.startsAt === 'NEU'),
+    () => f.single('office', 'direct', 'NEU', 'DIGH', a.at, max, (r) => r.startsAt !== 'NEU'),
   ];
 }
 
@@ -114,13 +115,14 @@ function inOrder(kinds: Option[][], settings: Settings): Option[] {
 }
 
 /** Everything he can take from this station now. options[0].lateMin > 5 means: nothing reaches the office in time. */
-export function morningOptions(a: MorningArgs): Option[] {
-  return inOrder(morningByKind(a, PER_KIND), a.settings);
+export function morningOptions(args: MorningArgs): Option[] {
+  const a = { ...args, settings: daySettings(args.settings, args.days, args.date) };
+  return inOrder(morningByKind(a, PER_KIND).map((list) => list()), a.settings);
 }
 
 const pick = (list: Option[], ok: (o: Option) => boolean): Option | null => list.find((o) => ok(o) && sure(o)) ?? list.find(ok) ?? null;
 
-/** Rule 3: earliest way with a seat that is on time and not much slower than the next direct train. Null = ask him. */
+/** Rule 3, with the settings of the day (see daySettings): earliest way with a seat that is on time and not much slower than the next direct train. Null = ask him. */
 export function bestMorning(options: Option[], settings: Settings): Option | null {
   const byDep = [...options].sort((a, b) => firstDep(a) - firstDep(b));
   return pick(byDep.filter((o) => o.kind === 'seat'), (o) => {
@@ -139,39 +141,45 @@ function dropLongWaits(list: Option[], calm = true, max = 20): Option[] {
 const usuals = new WeakMap<Timetable, Map<string, Option | null>>();
 
 /** The plan of a normal day, found by rules and not by train numbers, so a new timetable still gives a sensible plan. */
-export function usualPlan(a: { tt: Timetable; date: string; settings: Settings }): Option | null {
+export function usualPlan(args: { tt: Timetable; date: string; settings: Settings; days?: Days }): Option | null {
+  const a = { ...args, settings: daySettings(args.settings, args.days, args.date) };
   // It looks at every train of the morning and is asked for many times a minute, so the answer is kept.
   const { homeWalkMin, digToOfficeMin, officeBy, changeMin, seatExtraMaxMin } = a.settings;
   const key = [a.date, homeWalkMin, digToOfficeMin, officeBy, changeMin, seatExtraMaxMin].join();
   let kept = usuals.get(a.tt);
-  if (!kept || kept.size > 20) usuals.set(a.tt, kept = new Map());
+  if (!kept || kept.size > 60) usuals.set(a.tt, kept = new Map());
   if (!kept.has(key)) kept.set(key, findUsual(a));
   return kept.get(key)!;
 }
 function findUsual(a: { tt: Timetable; date: string; settings: Settings }): Option | null {
-  const { settings } = a, ready = ROUTINE_LEAVE + settings.homeWalkMin;
-  const [seats, directs, neruls] = morningByKind({ tt: a.tt, date: a.date, settings, from: 'KLMG', at: ready - 90 }, Infinity) as [Option[], Option[], Option[]];
-  const onTime = (o: Option) => o.reachPlace <= settings.officeBy;
+  const { settings } = a, ready = settings.officeBy - ROUTINE_MIN + settings.homeWalkMin;
+  const [seat, direct, nerul] = morningByKind({ tt: a.tt, date: a.date, settings, from: 'KLMG', at: Math.max(0, ready - 90) }, Infinity);
+  const seats = seat!(), onTime = (o: Option) => o.reachPlace <= settings.officeBy;
   const within = (from: number, to: number) => (o: Option) => firstDep(o) >= from && firstDep(o) <= to;
 
-  const routine = dropLongWaits(seats.filter(within(ready, ready + 20)));
-  const viaPanvel = bestMorning([...routine, ...directs], settings) ?? pick(routine, onTime);
-  if (viaPanvel) return viaPanvel;
+  // The last train from Panvel that is on time, and of the trains that bring him there the one with a calm change.
+  const viaPanvel = lastSeat(dropLongWaits(seats).filter(onTime));
+  if (viaPanvel && firstDep(viaPanvel) >= ready) return viaPanvel;
+  const neruls = nerul!(), directs = direct!();
 
-  const later = [dropLongWaits(seats), dropLongWaits(neruls), directs].map((k) => k.filter(within(ready, ready + 60)));
-  for (const kind of later) { const o = pick(kind, onTime); if (o) return o; }
+  for (const kind of [dropLongWaits(neruls), directs]) { const o = pick(kind.filter(within(ready, ready + 60)), onTime); if (o) return o; }
 
   // Nothing after 7:15 is on time: leave earlier, as late as possible.
-  const earlier = [seats, neruls, directs].map((k) => k.filter(within(0, ready)).reverse());
-  for (const kind of earlier) { const o = pick(kind, onTime); if (o) return o; }
+  if (viaPanvel) return viaPanvel;
+  for (const kind of [neruls, directs]) { const o = pick(kind.filter(within(0, ready)).reverse(), onTime); if (o) return o; }
 
   const any = [...seats, ...directs, ...neruls].sort((x, y) => x.reachPlace - y.reachPlace || x.changes - y.changes);
   return any.find((o) => firstDep(o) >= ready) ?? any[any.length - 1] ?? null;
 }
+function lastSeat(list: Option[]): Option | null {
+  const ok = list.some(sure) ? list.filter(sure) : list, mainDep = (o: Option) => o.legs[o.legs.length - 1]!.dep;
+  const end = Math.max(...ok.map(mainDep));
+  return ok.find((o) => mainDep(o) === end) ?? null;
+}
 
 /** Rule 6: the direct train to Thane that leaves Khandeshwar around the same time as the plan's first train. */
-export function sideTrain(a: { tt: Timetable; date: string; plan: Option | null; settings: Settings }): Option | null {
-  const first = a.plan?.legs[0];
+export function sideTrain(args: { tt: Timetable; date: string; plan: Option | null; settings: Settings; days?: Days }): Option | null {
+  const a = { ...args, settings: daySettings(args.settings, args.days, args.date) }, first = a.plan?.legs[0];
   if (!a.plan || !first || a.plan.dir !== 'office' || a.plan.kind !== 'seat' || first.from !== 'KLMG') return null;
   const away = (o: Option) => Math.abs(firstDep(o) - first.dep);
   const near = finder({ tt: a.tt, date: a.date, settings: a.settings }, first.dep).single('office', 'direct', 'KLMG', 'DIGH', first.dep - 10, Infinity)

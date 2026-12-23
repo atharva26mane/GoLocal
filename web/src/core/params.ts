@@ -1,8 +1,8 @@
 /** Argument and result shapes of the core functions. */
-import type { LiveMap, Option, Session, Settings, StationCode, Timetable } from './types.ts';
+import type { Contact, Days, Dir, Health, LiveMap, Option, Session, Settings, StationCode, Timetable, TodayOverride, TripRecord } from './types.ts';
 
 /** Everything a session reducer needs to know. `now` = minutes after midnight of `date`. */
-export interface Ctx { tt: Timetable; date: string; now: number; settings: Settings; live?: LiveMap }
+export interface Ctx { tt: Timetable; date: string; now: number; settings: Settings; live?: LiveMap; days?: Days }
 
 export interface MorningArgs {
   tt: Timetable; date: string;
@@ -15,6 +15,7 @@ export interface MorningArgs {
   now?: number;
   /** trip ids that must not be used */
   exclude?: string[];
+  days?: Days;
 }
 export interface EveningArgs {
   tt: Timetable; date: string;
@@ -25,6 +26,8 @@ export interface EveningArgs {
   from?: 'DIGH' | 'TNA';
   /** first minute he can stand on the platform, instead of the one computed from leftAt */
   at?: number;
+  /** not needed: there is no office time in the evening, and public holidays are known by themselves */
+  days?: Days;
 }
 export interface EveningResult {
   seat: Option | null; direct: Option | null;
@@ -52,3 +55,20 @@ export interface TripChange { tripId: string; from: StationCode; oldDep: number;
 export interface RunningTrain { tripId: string; line: string; from: StationCode; to: StationCode; dep: number }
 export type SeatAnswer = Session['seat'];
 export type SameTrainAnswer = Session['sameTrain'];
+
+/* ---------- V2 ---------- */
+export interface LeaveBy { leaveBy: number; hopDep: number; seatDep: number; seatTripId: string; home: number }
+export interface TrainQuery { dir: Dir; mainFrom: StationCode; mainDep?: number; tripId?: string }
+/** seats of `answered` trips ("Seat on 9 of 10 trips"). onTime: trips where the train was less than 5 min late. avgDelay is rounded. */
+export interface TrainRecord { n: number; seats: number; answered: number; avgDelay: number; onTime: number }
+export interface YourTrain extends TrainRecord { tripId: string; dir: Dir; mainFrom: StationCode; mainDep: number; lastDate: string }
+export type MessageKind = Contact['id'];
+export interface BackupInput {
+  savedAt: string; settings: Settings; trips: TripRecord[]; learn: Record<string, { same: number; changed: number }>;
+  days: Days; contacts: Contact[]; asked: Record<string, true>;
+}
+export interface WeekArgs {
+  session: Session | null; tt: Timetable; date: string; settings: Settings; days?: Days; today?: TodayOverride | null; health?: Health | null; now: number;
+  /** answered holiday questions: then the alert does not say "Today is Christmas." any more */
+  asked?: Record<string, true>;
+}

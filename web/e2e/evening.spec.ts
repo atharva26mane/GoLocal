@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { event, expect, hero, log, open, screen, setLive, stored, test, until } from './helpers.ts';
-import type { TripRecord, WatchPlan } from '../src/core/index.ts';
+import type { TripRecord, WatchWeek } from '../src/core/index.ts';
 
 const btn = (p: Page, n: string | RegExp) => p.getByRole('button', { name: n }).first();
 const leave = async (p: Page) => btn(p, 'I’m leaving').click();
@@ -8,7 +8,7 @@ const leave = async (p: Page) => btn(p, 'I’m leaving').click();
 test('evening with a seat, back to Thane', async ({ page }) => {
   await open(page, '18:00', { live: { 99250: { delay: 0 } } });
   await screen(page, 'leave');
-  await expect(page.locator('.card .line').first()).toHaveText(/6:10Digha 6:15Khandeshwar 6:56/);
+  await expect(page.locator('.card .line').first()).toHaveText(/6:11Train 6:34Home 7:26/);
   await leave(page);
   await screen(page, 'pickhome');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Leaving at 6:00');
@@ -21,7 +21,7 @@ test('evening with a seat, back to Thane', async ({ page }) => {
   await expect(hero(page)).toContainText('8 min left. On time');
   await expect(page.locator('.step', { hasText: 'Reach Thane' })).toContainText('9 min to change, platform 9, 10 or 10A');
   await expect(page.locator('.tip')).toHaveText('On the 6:34, avoid the 3 coaches at the Thane end. They are ladies coaches.');
-  expect((await stored<WatchPlan>(page, 'watch'))).toMatchObject({ dir: 'home', date: '2026-12-23', endName: 'home' });
+  expect((await stored<WatchWeek>(page, 'watch')).days[0]).toMatchObject({ dir: 'home', date: '2026-12-23', on: true });
   await until(page, '18:26');
   await expect(hero(page)).toContainText('If your train now says Panvel, stay in your seat');
   await btn(page, 'Same train').click();
@@ -37,7 +37,9 @@ test('evening with a seat, back to Thane', async ({ page }) => {
   await screen(page, 'reached');
   await expect(hero(page)).toContainText('You are home');
   expect(await stored<TripRecord[]>(page, 'trips')).toMatchObject([{ dir: 'home', mainDep: 1114, mainFrom: 'TNA', reachedAt: 1172, delayMin: 6, seat: 'seat', sameTrain: 'same' }]);
-  expect((await stored<WatchPlan>(page, 'watch')).date).toBeNull(); // the usual morning is watched again
+  const w = await stored<WatchWeek>(page, 'watch'); // nothing more today, tomorrow the usual morning
+  expect(w.days[0]!.legs).toEqual([]);
+  expect(w.days[1]).toMatchObject({ date: '2026-12-24', on: true, dir: 'office', leaveAt: 430 });
   await until(page, '23:59');
   await screen(page, 'reached');
 });

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { event, expect, hero, log, minute, nothingCut, open, screen, setLive, setOffline, stored, test, until } from './helpers.ts';
+import { event, expect, hero, liveAsked, log, minute, nothingCut, open, screen, setLive, setOffline, stored, test, until } from './helpers.ts';
 import type { Session, TripRecord } from '../src/core/index.ts';
 
 const btn = (p: Page, n: string | RegExp) => p.getByRole('button', { name: n }).first();
@@ -280,7 +280,7 @@ test('offline, old and missing reports: only small words, the plan stays', async
 
 test('polling is polite', async ({ page }) => {
   await open(page, '7:17', { live: { 98029: { delay: 0, at: 'CBD BELAPUR' } } });
-  const count = async () => (await log(page)).filter((x) => x[0] === 'http').length;
+  const count = async () => (await liveAsked(page)).length;
   expect(await count()).toBe(2); // the two trains of his plan
   await page.clock.runFor(55000);
   expect(await count()).toBe(2);

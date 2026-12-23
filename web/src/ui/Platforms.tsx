@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fmt, sideTrain, stationName, usualPlan, type Leg, type StationCode } from '../core/index.ts';
 import { goBack } from '../state/actions.ts';
-import { backupsOf, choicesOf, tripOf, useApp, type State } from '../state/store.ts';
+import { backupsOf, choicesOf, prefs, tripOf, useApp, type State } from '../state/store.ts';
 import { Title } from './kit.tsx';
 import { PLACES, platformsOf, type Pf } from './platforms.ts';
 import { towards } from './text.ts';
@@ -15,9 +15,9 @@ const Arrow = ({ way }: { way: Pf['way'] }) => (
 /** The usual platforms of a station, with his next trains on them where the timetable knows the number. */
 function platforms(s: State, code: StationCode): Pf[] {
   const place = PLACES.find((p) => p.code === code)!, out = place.pf.map((p) => ({ ...p })), named = new Set<string>();
-  const trip = tripOf(s), usual = usualPlan({ tt: s.tt, date: s.date, settings: s.settings });
+  const trip = tripOf(s), usual = usualPlan({ tt: s.tt, date: s.date, settings: prefs(s), days: s.days });
   const plan = trip && !trip.session.done ? trip.option : s.now < 660 ? usual : null;
-  const others = plan?.dir === 'office' || !trip ? [...(plan ? [sideTrain({ tt: s.tt, date: s.date, plan, settings: s.settings })] : []), ...backupsOf(s), ...choicesOf(s)] : [];
+  const others = plan?.dir === 'office' || !trip ? [...(plan ? [sideTrain({ tt: s.tt, date: s.date, plan, settings: prefs(s), days: s.days })] : []), ...backupsOf(s), ...choicesOf(s)] : [];
   const put = (l: Leg | undefined, text: string) => {
     if (!l || l.from !== code || l.dep < s.now) return;
     const nos = platformsOf(l);

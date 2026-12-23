@@ -1,5 +1,3 @@
-import type { TodayOverride } from './types.ts';
-
 export const DAY = 1440;
 
 /** 443 -> "7:23", 1085 -> "6:05". Works past midnight too. */
@@ -39,7 +37,3 @@ export function epochOf(date: string, min: number): number {
 export function wrapNow(now: number, ref: number): number { return ref - now > 900 ? now + DAY : now; }
 
 export const isWorkday = (date: string): boolean => { const w = weekday(date); return w >= 1 && w <= 5; };
-
-export function isScheduleOn(date: string, override: TodayOverride | null | undefined): boolean {
-  return override && override.date === date ? override.mode === 'on' : isWorkday(date);
-}

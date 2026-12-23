@@ -2,11 +2,17 @@ import { Component, useEffect, useLayoutEffect, useRef, type ReactNode } from 'r
 import { save } from '../bridge.ts';
 import { stationName } from '../core/index.ts';
 import { cancelTrip, closeSheet, goBack, goTab, missed, stillAtStart, undo } from '../state/actions.ts';
-import { tripOf, useApp, type Tab } from '../state/store.ts';
+import { tripOf, useApp, type Page, type Tab } from '../state/store.ts';
+import { LineSheet } from './Cards.tsx';
+import { Days, DaySheet } from './Days.tsx';
 import { Sheet } from './kit.tsx';
 import { LiveCheck } from './LiveCheck.tsx';
+import { Others } from './Others.tsx';
 import { Platforms } from './Platforms.tsx';
-import { Changes, NumberSheet, PlaceSheet, Settings, WidgetSheet } from './Settings.tsx';
+import {
+  AlertsPage, BackupPage, BatteryPage, Changes, CheckPage, LocationPage, MessagesPage, NumberSheet, PassSheet, PlaceSheet, RestoreSheet, RulesPage, Settings, TimetablePage, UpdatePage, UpdateSheet, WidgetSheet, WorksPage,
+} from './Settings.tsx';
+import { ContactSheet, TellSheet } from './Tell.tsx';
 import { TestBar, TestTime } from './TestTime.tsx';
 import { Today, viewOf } from './Today.tsx';
 import { calmTaps } from './taps.ts';
@@ -30,19 +36,49 @@ export class Safe extends Component<{ children: ReactNode }, { broken: boolean }
   }
 }
 
+function PageView({ page }: { page: Page }) {
+  switch (page.name) {
+    case 'platforms': return <Platforms station={page.station} />;
+    case 'others': return <Others tripId={page.tripId} />;
+    case 'live': return <LiveCheck />;
+    case 'test': return <TestTime />;
+    case 'changes': return <Changes onBack={goBack} />;
+    case 'days': return <Days />;
+    case 'works': return <WorksPage />;
+    case 'alerts': return <AlertsPage />;
+    case 'location': return <LocationPage />;
+    case 'rules': return <RulesPage />;
+    case 'messages': return <MessagesPage />;
+    case 'timetable': return <TimetablePage />;
+    case 'backup': return <BackupPage />;
+    case 'update': return <UpdatePage />;
+    case 'battery': return <BatteryPage />;
+    case 'check': return <CheckPage />;
+  }
+}
+
 export function App() {
   const s = useApp((x) => x), view = viewOf(s), page = s.page;
   const screen = page ? page.name : s.tab === 'today' ? view : s.tab;
   const box = useRef<HTMLElement>(null);
-  useLayoutEffect(() => { box.current!.scrollTop = 0; }, [screen]);
+  // A new screen starts at the top. Going back shows the place where he was.
+  const kept = useRef<{ screen: string; top: number }[]>([]), depth = useRef(0), now = useRef({ screen, top: 0 });
+  const level = page ? (function up(p: Page): number { return p.up ? 1 + up(p.up) : 1; })(page) : 0;
+  useLayoutEffect(() => {
+    if (level > depth.current) kept.current.push(now.current);
+    const back = level < depth.current ? kept.current.splice(level)[0] : undefined;
+    if (!level) kept.current = [];
+    box.current!.scrollTop = back?.screen === screen ? back.top : 0;
+    depth.current = level;
+    now.current = { screen, top: box.current!.scrollTop };
+  }, [screen, level]);
   useEffect(calmTaps, []);
   return (
     <div className="app">
       <TestBar />
-      <main className="scroll" ref={box}>
+      <main className="scroll" ref={box} onScroll={(e) => { now.current.top = e.currentTarget.scrollTop; }}>
         <div className="screen" key={screen} data-screen={screen}>
-          {page?.name === 'platforms' ? <Platforms station={page.station} /> : page?.name === 'live' ? <LiveCheck /> : page?.name === 'test' ? <TestTime />
-            : page?.name === 'changes' ? <Changes onBack={goBack} /> : s.tab === 'today' ? <Today view={view} /> : s.tab === 'trips' ? <Trips /> : <Settings />}
+          {page ? <PageView page={page} /> : s.tab === 'today' ? <Today view={view} /> : s.tab === 'trips' ? <Trips /> : <Settings />}
         </div>
       </main>
       {s.snack && (
@@ -64,11 +100,18 @@ function Sheets() {
   const sheet = useApp((s) => s.sheet);
   switch (sheet?.name) {
     case undefined: return null;
-    case 'trip': return <TripSheet id={(sheet as { id: string }).id} />;
+    case 'trip': return <TripSheet id={sheet.id} />;
     case 'officePlace': return <PlaceSheet />;
     case 'widget': return <WidgetSheet />;
     case 'notOnTrain': return <WhereSheet />;
-    default: return <NumberSheet name={sheet!.name as 'officeBy'} />;
+    case 'day': return <DaySheet key={sheet.date} date={sheet.date} />;
+    case 'contact': return <ContactSheet id={sheet.id} />;
+    case 'restore': return <RestoreSheet backup={sheet.backup} />;
+    case 'line': return <LineSheet />;
+    case 'tell': return <TellSheet />;
+    case 'pass': return <PassSheet />;
+    case 'update': return <UpdateSheet />;
+    default: return <NumberSheet name={sheet!.name} />;
   }
 }
 

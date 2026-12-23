@@ -9,7 +9,7 @@ touch summary.txt
 if awk '/^FAILED/ && !/\(may fail\)/ { bad = 1 } END { exit !bad }' summary.txt; then status="FAILED"; else status="${1:-OK}"; fi
 {
   echo "$status"
-  echo "build 1.0.$GITHUB_RUN_NUMBER of commit $GITHUB_SHA, $(TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M') India time"
+  echo "build 2.0.$GITHUB_RUN_NUMBER of commit $GITHUB_SHA, $(TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M') India time"
   echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
   echo
   cat summary.txt
@@ -36,7 +36,7 @@ git init -q -b build-output
 git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 git add -A -f
-git commit -q -m "Build 1.0.$GITHUB_RUN_NUMBER of ${GITHUB_SHA:0:7}: $status"
+git commit -q -m "Build 2.0.$GITHUB_RUN_NUMBER of ${GITHUB_SHA:0:7}: $status"
 
 # The token goes in through the environment, so it is in no command line and in no error message.
 export GIT_CONFIG_COUNT=1

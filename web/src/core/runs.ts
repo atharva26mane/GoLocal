@@ -46,7 +46,7 @@ export function runsOf(tt: Timetable, date: string): Run[] {
     if (t.stops[0]![1] < 180 && runsOn(t, next)) runs.push(toRun(t, next, DAY));
   }
   runs.sort((a, b) => a.stops[0]!.dep - b.stops[0]!.dep);
-  if (byDate.size > 8) byDate.clear();
+  if (byDate.size > 16) byDate.clear();
   byDate.set(date, runs);
   return runs;
 }

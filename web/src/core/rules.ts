@@ -1,8 +1,15 @@
 /** Which trains run today, and which ones he can use. */
 import type { Trip } from './types.ts';
+import { holidayOn } from './holidays.ts';
 import { weekday } from './time.ts';
 
-export function runsOn(trip: Trip, date: string): boolean { return trip.days.includes(weekday(date)); }
+/** "Not on Sunday and Holidays", "Except public holidays" */
+const NOT_ON_HOLIDAY = /\b(?:not|except|no\s+service|excluding)\b[^.;,()]*\bholidays?\b/i;
+
+/** The weekday counts, and on a public holiday also what the note says. */
+export function runsOn(trip: Trip, date: string): boolean {
+  return trip.days.includes(weekday(date)) && !(trip.note && NOT_ON_HOLIDAY.test(trip.note) && holidayOn(date));
+}
 
 const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -11,6 +18,7 @@ function openToday(note: string, date: string): boolean {
   const m = /(?:general|non[\s-]*a\.?c\.?)\s+(?:on|for)\s+([^.;()]*)/i.exec(note);
   if (!m) return false;
   const w = weekday(date), text = m[1]!.toLowerCase();
+  if (/\bholidays?\b/.test(text) && !/\b(?:not|except)\b/.test(text) && holidayOn(date)) return true;
   if (/weekend/.test(text) && (w === 0 || w === 6)) return true;
   return new RegExp(`\\b${DAY_NAMES[w]}`).test(text);
 }

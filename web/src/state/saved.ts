@@ -2,9 +2,12 @@
  * Reads what is saved on the phone. A value that is damaged, half written or from another version is left out here, so
  * that no screen has to check it again: one bad row must never stop the app.
  */
-import { defaultSettings, seedTimetable, type Settings, type Timetable, type TodayOverride, type TripRecord } from '../core/index.ts';
+import {
+  defaultSettings, seedTimetable,
+  type Contact, type DayMark, type Days, type Health, type PlaceCheck, type Reminder, type Settings, type Timetable, type TodayOverride, type TripRecord, type Wake,
+} from '../core/index.ts';
 import { load } from '../bridge.ts';
-import type { Learn, Session, Sync } from './store.ts';
+import type { Learn, Session, Sync, Update } from './store.ts';
 
 type Json = Record<string, unknown>;
 const isObj = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -34,13 +37,15 @@ export function readSession(): Session | null {
 /** The numbers he can set, and how far they go. */
 export const LIMITS = {
   leaveLeadMin: { min: 5, max: 60 }, officeBy: { min: 420, max: 720 }, digToOfficeMin: { min: 1, max: 45 }, homeWalkMin: { min: 1, max: 45 }, changeMin: { min: 5, max: 20 },
+  wakeBeforeMin: { min: 5, max: 60 }, morningUntil: { min: 480, max: 660 }, lastCallMin: { min: 0, max: 15 },
 } as const;
 /** One bad number would make every time on the screen wrong, so it goes back to the usual value. */
-export function readSettings(): Settings {
-  const saved = read('settings'), x: Json = isObj(saved) ? saved : {}, out: Json = { ...defaultSettings };
+export function readSettings(saved: unknown = read('settings')): Settings {
+  const x: Json = isObj(saved) ? saved : {}, out: Json = { ...defaultSettings };
   for (const [k, v] of Object.entries(defaultSettings)) {
     const y = x[k], lim = k in LIMITS ? LIMITS[k as keyof typeof LIMITS] : null;
     const ok = k === 'theme' ? y === 'light' || y === 'dark' || y === 'phone' : k === 'lateAlertMin' ? y === 5 || y === 10
+      : k === 'location' ? y === 'off' || y === 'open' || y === 'always' : k === 'passUntil' ? y === '' || isDate(y)
       : typeof y === typeof v && (typeof y !== 'number' || (num(y) && (!lim || (y >= lim.min && y <= lim.max))));
     if (ok) out[k] = y;
   }
@@ -66,4 +71,52 @@ export function readSync(): Sync {
   if (!isObj(x)) return {};
   const ok = (c: unknown) => isObj(c) && str(c.from) && num(c.oldDep) && (c.newDep == null || num(c.newDep));
   return { ...x, error: str(x.error) ? x.error : null, changes: Array.isArray(x.changes) ? x.changes.filter(ok) : [] } as Sync;
+}
+
+/* ---------- since V2. Nothing of it is on a phone that comes from V1. ---------- */
+export function readDays(): Days {
+  const x = read('days'), out: Days = {};
+  if (isObj(x)) for (const [date, m] of Object.entries(x)) {
+    if (!isDate(date) || !isObj(m) || (m.kind !== 'leave' && m.kind !== 'holiday' && m.kind !== 'work')) continue;
+    const by = num(m.officeBy) && m.officeBy >= LIMITS.officeBy.min && m.officeBy <= LIMITS.officeBy.max ? { officeBy: m.officeBy } : {};
+    out[date] = { kind: m.kind, ...by } satisfies DayMark;
+  }
+  return out;
+}
+export function readAsked(): Record<string, true> {
+  const x = read('asked');
+  return isObj(x) ? Object.fromEntries(Object.keys(x).filter((k) => isDate(k) && x[k] === true).map((k) => [k, true as const])) : {};
+}
+export function readHealth(): Health {
+  const x = read('health');
+  if (!isObj(x)) return { lastOkDay: null, badDays: [] };
+  const today = isDate(x.day) && num(x.tried) && num(x.ok) ? { day: x.day, tried: x.tried, ok: x.ok } : {};
+  return { lastOkDay: isDate(x.lastOkDay) ? x.lastOkDay : null, badDays: Array.isArray(x.badDays) ? x.badDays.filter(isDate) : [], ...today };
+}
+export const KEEP_PLACES = 40;
+export function readPlaces(): PlaceCheck[] {
+  const x = read('places');
+  return Array.isArray(x) ? x.filter((p): p is PlaceCheck => isObj(p) && isDate(p.date) && str(p.tripId) && str(p.station) && num(p.at) && (p.result === 'left' || p.result === 'still' || p.result === 'unknown')).slice(0, KEEP_PLACES) : [];
+}
+export function readContacts(): Contact[] {
+  const x = read('contacts');
+  return Array.isArray(x) ? x.filter((c): c is Contact => isObj(c) && (c.id === 'office' || c.id === 'home' || c.id === 'friend') && str(c.name) && str(c.phone)) : [];
+}
+export function readRemind(): Reminder | null {
+  const x = read('remind');
+  return isObj(x) && isDate(x.date) && num(x.at) && num(x.leaveBy) && num(x.seatDep) && num(x.home) ? (x as unknown as Reminder) : null;
+}
+export function readNoticeSeen(): string[] {
+  const x = read('noticeSeen');
+  return Array.isArray(x) ? x.filter(str).slice(-60) : [];
+}
+export function readWakes(): Wake[] {
+  const x = read('wakes');
+  return Array.isArray(x) ? x.filter((w): w is Wake => isObj(w) && num(w.at) && str(w.why) && num(w.net) && num(w.ms)) : [];
+}
+export function readUpdate(): Update {
+  const x = read('update');
+  if (!isObj(x) || !str(x.day)) return { day: '', info: null };
+  const i = x.info;
+  return { day: x.day, info: isObj(i) && str(i.versionName) && i.versionName ? { versionName: i.versionName, notes: Array.isArray(i.notes) ? i.notes.filter(str) : [], ...(num(i.versionCode) ? { versionCode: i.versionCode } : {}), ...(num(i.size) ? { size: i.size } : {}) } : null };
 }

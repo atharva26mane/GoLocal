@@ -6,72 +6,66 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.badshah.golocal.logic.AlertState
-import com.badshah.golocal.logic.Json
-import com.badshah.golocal.logic.SyncDue
-import com.badshah.golocal.logic.Watches
 import java.time.Clock
-import java.time.Duration
 import java.time.LocalDateTime
 
 /**
- * At most three alarms wait at any time: the next leave-home alert, the next look at late trains, and one for the
- * day itself (midnight: the widget shows the new day; 6:02: timetable update). They are worked out again after every
- * change, so nothing has to be repeated by Android.
+ * The alarms that wait: the next alert at home, the next look or step, the timetable of the next day that is on, his
+ * reminder, and midnight for the widget. Each is only the next one of its kind. They are worked out again after every
+ * change, and a kind that is not needed is cancelled. When no day is on, nothing waits.
  */
 internal object Alarms {
     const val LEAVE = "com.badshah.golocal.alarm.LEAVE"
     const val CHECK = "com.badshah.golocal.alarm.CHECK"
     const val DAY = "com.badshah.golocal.alarm.DAY"
+    const val REMIND = "com.badshah.golocal.alarm.REMIND"
+    const val WIDGET = "com.badshah.golocal.alarm.WIDGET"
 
-    /** [skip]: a check that is being done right now must not be planned again, so look a little further ahead. */
     @Synchronized
-    fun reschedule(context: Context, skip: Duration = Duration.ZERO) {
+    fun reschedule(context: Context) {
         val clock = Clock.systemDefaultZone()
         val now = LocalDateTime.now(clock)
         val store = Phone.store(context)
-        val engine = Watches.engine(store)
+        val engine = Phone.engine(context)
         val state = AlertState.parse(store.get(Phone.ALERT_STATE), now.toLocalDate())
-
-        val next = engine.nextLeaveAlert(now, state)
-        val leave = next?.at
-        val check = engine.nextCheck(now.plus(skip), state, clock.millis() + skip.toMillis())
-        exact(context, LEAVE, leave, clock)
-        exact(context, CHECK, check, clock)
-        LockedReceiver.keep(context, next, clock.zone)
-
-        val midnight = SyncDue.nextMidnight(now)
-        val morning = SyncDue.nextMorning(now)
-        val manager = context.getSystemService(AlarmManager::class.java)
-        if (midnight < morning) {
-            // Nobody sees the widget while the screen is off, so this one does not wake the phone. An alarm that is not
-            // exact may come up to an hour late, and the widget would show yesterday until then.
-            val at = millis(midnight, clock)
-            if (manager.canScheduleExactAlarms()) {
-                manager.setExact(AlarmManager.RTC, at, pending(context, DAY))
-            } else {
-                manager.set(AlarmManager.RTC, at, pending(context, DAY))
-            }
-        } else {
-            // Exact too: an hour later the new times would come too late for the 7:10 alert.
-            exact(context, DAY, morning, clock)
-        }
+        val plan = engine.alarms(now, clock.millis(), state, TimetableSync(context).lastOk(), SwitchWidget.isThere(context))
+        exact(context, LEAVE, plan.leave, clock)
+        exact(context, CHECK, plan.check, clock)
+        exact(context, DAY, plan.day, clock)
+        exact(context, REMIND, plan.reminder, clock)
+        midnight(context, plan.widget, clock)
+        LockedReceiver.keep(context, engine.nextLeaveAlert(now, state), clock.zone)
         // Not used by the app itself. It answers the question "was the alarm set at all?".
-        val day = if (midnight < morning) midnight else morning
-        store.set(Phone.ALARMS, Json.write(linkedMapOf("leave" to leave?.toString(), "check" to check?.toString(), "day" to day.toString())))
+        val text = plan.toJson()
+        if (store.get(Phone.ALARMS) != text) store.set(Phone.ALARMS, text)
     }
 
     fun cancelAll(context: Context) {
+        for (action in listOf(LEAVE, CHECK, DAY, REMIND, WIDGET)) cancel(context, action)
+    }
+
+    /** Nobody sees the widget while the screen is off, so this one does not wake the phone. */
+    private fun midnight(context: Context, at: LocalDateTime?, clock: Clock) {
+        if (at == null) {
+            cancel(context, WIDGET)
+            return
+        }
         val manager = context.getSystemService(AlarmManager::class.java)
-        for (action in listOf(LEAVE, CHECK, DAY)) manager.cancel(pending(context, action))
+        // An alarm that is not exact may come up to an hour late, and the widget would show yesterday until then.
+        if (manager.canScheduleExactAlarms()) {
+            manager.setExact(AlarmManager.RTC, millis(at, clock), pending(context, WIDGET))
+        } else {
+            manager.set(AlarmManager.RTC, millis(at, clock), pending(context, WIDGET))
+        }
     }
 
     private fun exact(context: Context, action: String, at: LocalDateTime?, clock: Clock) {
-        val manager = context.getSystemService(AlarmManager::class.java)
-        val target = pending(context, action)
         if (at == null) {
-            manager.cancel(target)
+            cancel(context, action)
             return
         }
+        val manager = context.getSystemService(AlarmManager::class.java)
+        val target = pending(context, action)
         val time = millis(at, clock)
         try {
             if (manager.canScheduleExactAlarms()) {
@@ -87,10 +81,19 @@ internal object Alarms {
 
     private fun millis(at: LocalDateTime, clock: Clock): Long = at.atZone(clock.zone).toInstant().toEpochMilli()
 
-    private fun pending(context: Context, action: String): PendingIntent {
-        val intent = Intent(context, AlarmReceiver::class.java).setAction(action)
-        // The leave alert goes to the front of the queue. The check does not: it may take 9 seconds for the network.
-        if (action == LEAVE) intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    private fun cancel(context: Context, action: String) {
+        val target = PendingIntent.getBroadcast(context, 0, intent(context, action), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE) ?: return
+        context.getSystemService(AlarmManager::class.java).cancel(target)
+        target.cancel()
     }
+
+    private fun intent(context: Context, action: String): Intent {
+        val intent = Intent(context, AlarmReceiver::class.java).setAction(action)
+        // These go to the front of the queue. A look at the site does not: it may take 10 seconds.
+        if (action == LEAVE || action == REMIND) intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        return intent
+    }
+
+    private fun pending(context: Context, action: String): PendingIntent =
+        PendingIntent.getBroadcast(context, 0, intent(context, action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 }

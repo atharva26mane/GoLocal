@@ -1,17 +1,11 @@
-/** Pictures of every screen into docs/built, to look at next to docs/shots. Also checks that nothing is cut off. */
+/** Pictures of every screen into docs/built2, to look at next to docs/shots. Also checks that nothing is cut off. */
 import type { Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import { TRIPS } from './trips.ts';
 import { minute, nothingCut, open, screen, test, until, type Setup } from './helpers.ts';
 
-const DIR = new URL('../../docs/built/', import.meta.url).pathname;
+const DIR = new URL('../../docs/built2/', import.meta.url).pathname;
 mkdirSync(DIR, { recursive: true });
-const trip = (date: string, dir: 'office' | 'home', dep: number, from: string, reachedAt: number, delayMin: number, seat: 'seat' | 'standing' | null, kind = 'seat') =>
-  ({ id: `${date}-${dir}`, date, dir, kind, trains: [{ tripId: 'x' + dep, dep: dep - 20, from: dir === 'office' ? 'KLMG' : 'DIGH' }, { tripId: 'y' + dep, dep, from }], mainDep: dep, mainFrom: from, reachedAt, delayMin, seat, sameTrain: 'same' });
-export const TRIPS = [
-  trip('2026-12-22', 'home', 1114, 'TNA', 1168, 2, 'seat'), trip('2026-12-22', 'office', 463, 'PNVL', 523, 2, 'seat'),
-  trip('2026-12-21', 'home', 1095, 'DIGH', 1147, 6, 'standing', 'direct'), trip('2026-12-21', 'office', 463, 'PNVL', 521, 0, 'seat'),
-  trip('2026-12-18', 'home', 1090, 'TNA', 1141, 0, 'seat'), trip('2026-12-18', 'office', 481, 'NEU', 519, 3, 'standing', 'nerul'),
-];
 const ON = { 98029: { delay: 0, at: 'CBD BELAPUR' } };
 type Shot = { name: string; at: string; date?: string; o?: Setup; do?: (p: Page) => Promise<unknown>; view: string; small?: boolean };
 const tab = (n: string) => (p: Page) => p.getByRole('navigation').getByRole('button', { name: n }).click();
@@ -45,18 +39,18 @@ const SHOTS: Shot[] = [
   { name: '25-trips-empty', at: '11:30', do: tab('Trips'), view: 'trips' },
   { name: '26-trip-details', at: '11:30', o: { storage: { trips: TRIPS } }, do: async (p) => { await tab('Trips')(p); await btn(/7:43 from Panvel/)(p); }, view: 'trips' },
   { name: '27-settings', at: '11:30', do: tab('Settings'), view: 'settings', small: true },
-  { name: '28-settings-end', at: '11:30', o: { perms: { battery: false, exactAlarms: false } }, do: async (p) => { await tab('Settings')(p); await p.locator('.scroll').evaluate((e) => { e.scrollTop = 9999; }); }, view: 'settings' },
-  { name: '29-setting-leave', at: '11:30', do: async (p) => { await tab('Settings')(p); await btn(/^Leave home/)(p); }, view: 'settings', small: true },
-  { name: '30-setting-place', at: '11:30', do: async (p) => { await tab('Settings')(p); await btn(/^Office place/)(p); }, view: 'settings' },
+  { name: '28-settings-end', at: '11:30', o: { perms: { battery: false, exactAlarms: false } }, do: async (p) => { await tab('Settings')(p); await btn(/^Alerts/)(p); await p.locator('.scroll').evaluate((e) => { e.scrollTop = 9999; }); }, view: 'alerts' },
+  { name: '29-setting-leave', at: '11:30', do: async (p) => { await tab('Settings')(p); await btn(/^Alerts/)(p); await btn(/^Leave home/)(p); }, view: 'alerts', small: true },
+  { name: '30-setting-place', at: '11:30', do: async (p) => { await tab('Settings')(p); await btn(/^My rules/)(p); await btn(/^Office place/)(p); }, view: 'rules' },
   { name: '31-leave-today', at: '7:12', do: async (p) => { await p.getByRole('switch').click(); }, view: 'off', small: true },
   { name: '32-weekend', at: '10:00', date: '2026-12-26', view: 'off' },
   { name: '33-alerts-not-allowed', at: '7:17', o: { perms: { notifications: false } }, view: 'plan', small: true },
-  { name: '34-live-check', at: '8:05', o: { live: { 99018: { delay: 6, at: 'KHARGHAR - BELPADA' }, 99020: { delay: 0, at: 'PANVEL' } } }, do: async (p) => { await tab('Settings')(p); await btn(/^Check live trains/)(p); await btn(/Check the 7:43/)(p); await btn(/Check the 8:0/)(p); }, view: 'live' },
-  { name: '35-try-another-time', at: '21:00', do: async (p) => { await tab('Settings')(p); await btn(/^Try another time/)(p); }, view: 'test' },
-  { name: '36-test-mode', at: '21:00', do: async (p) => { await tab('Settings')(p); await btn(/^Try another time/)(p); await btn(/^At Khandeshwar station/)(p); }, view: 'plan', small: true },
+  { name: '34-live-check', at: '8:05', o: { live: { 99018: { delay: 6, at: 'KHARGHAR - BELPADA' }, 99020: { delay: 0, at: 'PANVEL' } } }, do: async (p) => { await tab('Settings')(p); await btn(/^Check the app/)(p); await btn(/^Check live trains/)(p); await btn(/Check the 7:43/)(p); await btn(/Check the 8:0/)(p); }, view: 'live' },
+  { name: '35-try-another-time', at: '21:00', do: async (p) => { await tab('Settings')(p); await btn(/^Check the app/)(p); await btn(/^Try another time/)(p); }, view: 'test' },
+  { name: '36-test-mode', at: '21:00', do: async (p) => { await tab('Settings')(p); await btn(/^Check the app/)(p); await btn(/^Try another time/)(p); await btn(/^At Khandeshwar station/)(p); }, view: 'plan', small: true },
   { name: '37-early', at: '3:00', view: 'early' },
   { name: '38-not-on-train', at: '7:50', do: btn('Not on this train?'), view: 'train' },
-  { name: '39-changes', at: '11:30', o: { storage: { sync: { lastOkAt: 1798000000000, changes: [{ tripId: '99018', from: 'PNVL', oldDep: 463, newDep: 460, at: 1798000000000 }, { tripId: '98029', from: 'KLMG', oldDep: 443, newDep: null, at: 1797900000000 }] } } }, do: async (p) => { await tab('Settings')(p); await btn(/^Changes to my trains/)(p); }, view: 'changes' },
+  { name: '39-changes', at: '11:30', o: { storage: { sync: { lastOkAt: 1798000000000, changes: [{ tripId: '99018', from: 'PNVL', oldDep: 463, newDep: 460, at: 1798000000000 }, { tripId: '98029', from: 'KLMG', oldDep: 443, newDep: null, at: 1797900000000 }] } } }, do: async (p) => { await tab('Settings')(p); await btn(/^Timetable/)(p); await btn(/^Changes to my trains/)(p); }, view: 'changes' },
 ];
 for (const x of SHOTS) test(`shot ${x.name}`, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });

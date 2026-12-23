@@ -8,6 +8,9 @@
         <exclude domain="file" path="kv/alert_state.json" />
         <exclude domain="file" path="kv/alarms.json" />
         <exclude domain="file" path="kv/seed_version.json" />
+        <exclude domain="file" path="kv/update.json" />
+        <exclude domain="file" path="kv/update_file.json" />
+        <exclude domain="file" path="kv/wakes.json" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="kv/" />
@@ -15,5 +18,8 @@
         <exclude domain="file" path="kv/alert_state.json" />
         <exclude domain="file" path="kv/alarms.json" />
         <exclude domain="file" path="kv/seed_version.json" />
+        <exclude domain="file" path="kv/update.json" />
+        <exclude domain="file" path="kv/update_file.json" />
+        <exclude domain="file" path="kv/wakes.json" />
     </device-transfer>
 </data-extraction-rules>

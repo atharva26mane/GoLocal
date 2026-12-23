@@ -1,27 +1,38 @@
 /** Evening: "I'm leaving", the two ways home, and the calm end of a trip. Also the off states. */
-import { eveningOptions, evaluate, fmt, isScheduleOn, localDate, recordFrom, seatTrainsHome, stationName, usualPlan } from '../core/index.ts';
-import { cancelTrip, closeReached, leaveNow, setSchedule, take } from '../state/actions.ts';
-import { useApp, type State, type Trip } from '../state/store.ts';
-import { Card, Hero, Line, Title } from './kit.tsx';
+import { eveningOptions, evaluate, fmt, holidayOn, isOnDay, leaveByList, recordFrom, stationName, usualPlan } from '../core/index.ts';
+import { cancelTrip, closeReached, leaveNow, openPage, openSheet, REMIND_MIN, setSchedule, take, toggleReminder } from '../state/actions.ts';
+import { addDays, dayIsOn, prefs, useApp, type State, type Trip } from '../state/store.ts';
+import { Cards, LineLate } from './Cards.tsx';
+import { Bell, Card, Hero, Line, Title } from './kit.tsx';
 import { OptionCard, SeatRow } from './parts.tsx';
 import { platformsOf } from './platforms.ts';
-import { dayName, reachOf } from './text.ts';
+import { dayName, reachOf, shortDate } from './text.ts';
 
 export function Leave() {
   const s = useApp((x) => x);
-  const trains = seatTrainsHome({ tt: s.tt, date: s.date, from: s.now, settings: s.settings }).slice(0, 5);
+  const rows = leaveByList({ tt: s.tt, date: s.date, from: s.now, settings: prefs(s), days: s.days }).slice(0, 5);
   return (
     <>
       <section className="leavehero">
         <div><h1>Going home?</h1><p>Tap when you walk out of office. The walk to Digha Gaon is counted as {s.settings.digToOfficeMin} min.</p></div>
         <button type="button" className="btn white" onClick={leaveNow}>I’m leaving</button>
       </section>
-      {trains.length > 0 && (
-        <Card title="Trains that start at Thane">
-          {trains.map((t) => <li key={t.tripId}><Line t={fmt(t.depThane)} text={`Digha ${fmt(t.depDigha)}`} right={`Khandeshwar ${fmt(t.atKhandeshwar)}`} /></li>)}
+      <Cards where="below" view="leave" />
+      {rows.length > 0 && (
+        <Card title="Leave by, for a seat">
+          {rows.map((r) => {
+            const on = s.remind?.leaveBy === r.leaveBy, soon = r.leaveBy - REMIND_MIN <= s.now;
+            const text = <>Train {fmt(r.seatDep)}{on && <small className="good">Alert {fmt(s.remind!.at)}</small>}</>, right = <span className="bellrow">Home {fmt(r.home)}{soon && !on ? <span className="nobell" /> : <Bell on={on} />}</span>;
+            return (
+              <li key={r.seatTripId}>
+                {soon && !on ? <Line t={fmt(r.leaveBy)} text={text} right={right} />
+                  : <Line t={fmt(r.leaveBy)} text={text} right={right} pressed={on} onClick={() => toggleReminder(r)} aria={`Leave by ${fmt(r.leaveBy)} for the seat train ${fmt(r.seatDep)}, home ${fmt(r.home)}. ${on ? 'Take the reminder away' : `Remind me at ${fmt(r.leaveBy - REMIND_MIN)}`}`} />}
+              </li>
+            );
+          })}
         </Card>
       )}
-      <p className="note">No fixed time in the evening, so no alert until you tap.</p>
+      <p className="note">{rows.length > 0 ? 'Tap a time and I remind you 10 min before. ' : ''}Nothing else runs until you tap “I’m leaving”.</p>
     </>
   );
 }
@@ -30,7 +41,7 @@ export function Leave() {
 const SEAT_FIRST_MAX = 30;
 export function PickHome() {
   const s = useApp((x) => x);
-  const { settings } = s, leftAt = s.session!.startedAt, reach = leftAt + settings.digToOfficeMin;
+  const settings = prefs(s), leftAt = s.session!.startedAt, reach = leftAt + settings.digToOfficeMin;
   // Trains that have left while he was looking at this list are gone from it.
   const at = s.now > reach + 3 ? s.now : undefined;
   const r = eveningOptions({ tt: s.tt, date: s.date, leftAt, settings, live: s.live, now: s.now, at });
@@ -40,6 +51,7 @@ export function PickHome() {
   return (
     <>
       <Title title={`Leaving at ${fmt(leftAt)}`} sub={`You reach Digha Gaon at ${fmt(reach)}`} onBack={cancelTrip} />
+      <LineLate s={s} />
       {faster <= SEAT_FIRST_MAX && seat}
       {r.direct && <OptionCard o={r.direct} ev={ev(r.direct)} settings={settings} title={faster > 0 ? `Faster by ${faster} min` : undefined} onTake={take} />}
       {faster > SEAT_FIRST_MAX && seat}
@@ -49,12 +61,13 @@ export function PickHome() {
           {r.endsEarly.map((t) => <li key={t.tripId}><Line t={fmt(t.dep)} text="From Digha Gaon" right={`Ends at ${stationName(t.terminus)}`} late /></li>)}
         </Card>
       )}
+      <button type="button" className="btn plain foot" onClick={() => openSheet({ name: 'tell' })}>Tell someone</button>
     </>
   );
 }
 
 export function Reached({ trip }: { trip: Trip }) {
-  const settings = useApp((s) => s.settings);
+  const settings = useApp(prefs);
   const home = trip.option.dir === 'home', r = recordFrom(trip.session, trip.ev), diff = settings.officeBy - r.reachedAt;
   const late = home ? r.delayMin > 0 : diff < 0;
   const text = home ? (late ? `${r.delayMin} min late` : 'On time') : late ? `${-diff} min late` : diff ? `${diff} min early` : 'On time';
@@ -67,34 +80,42 @@ export function Reached({ trip }: { trip: Trip }) {
         {seat === null && <SeatRow seat={null} />}
         <div className="btns"><button type="button" className={`btn ${seat === null ? 'ghost' : 'white'}`} onClick={closeReached}>Done</button></div>
       </Hero>
+      <Cards where="below" view="reached" />
       <p className="note">Saved in Trips.</p>
     </>
   );
 }
 
-/** The next day the schedule is on by itself. */
-function nextDay(date: string): string {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  for (let i = 1; i < 8; i++) { const x = localDate(new Date(y, m - 1, d + i)); if (isScheduleOn(x, null)) return x; }
-  return date;
+/** The next day the schedule is on by itself: "Monday", or "Mon 4 Jan" when that is far. */
+function nextDay(s: State): string {
+  for (let i = 1; i < 90; i++) { const x = addDays(s.date, i); if (dayIsOn(s, x)) return i < 7 ? dayName(x) : shortDate(x); }
+  return 'the next working day';
 }
 export function Off({ s }: { s: State }) {
-  const weekend = !isScheduleOn(s.date, null);
+  const mark = s.days[s.date]?.kind, weekend = !isOnDay(s.date, null, {}), name = holidayOn(s.date)?.name;
+  const title = s.today?.date === s.date ? (weekend ? `${dayName(s.date)}, off` : 'Leave today') : mark === 'holiday' ? (name ? `Holiday, ${name}` : 'Holiday today') : mark === 'leave' || !weekend ? 'Leave today' : `${dayName(s.date)}, off by itself`;
   return (
-    <section className="offcard">
-      <h1>{weekend ? `${dayName(s.date)}, off by itself` : 'Leave today'}</h1>
-      <p>No alerts and no live checking. It starts again by itself on {weekend ? dayName(nextDay(s.date)) : 'the next working day'}.</p>
-      <button type="button" className="btn solid" onClick={() => setSchedule(true)}>Start today’s schedule</button>
-    </section>
+    <>
+      <section className="offcard">
+        <h1>{title}</h1>
+        <p>GoLocal sleeps: no alerts, no live checking, no location. It starts again by itself on {nextDay(s)}.</p>
+        <button type="button" className="btn solid" onClick={() => setSchedule(true)}>Start today’s schedule</button>
+        <button type="button" className="btn plain" onClick={() => openPage({ name: 'days' })}>Open your days</button>
+      </section>
+      <Cards where="below" view="off" />
+    </>
   );
 }
 /** Midnight to 5:00 on a working day. */
 export function Early({ s }: { s: State }) {
-  const plan = usualPlan({ tt: s.tt, date: s.date, settings: s.settings }), first = plan?.legs[0];
+  const plan = usualPlan({ tt: s.tt, date: s.date, settings: prefs(s), days: s.days }), first = plan?.legs[0];
   return (
+    <>
     <section className="offcard">
       <h1>{first ? `Leave home at ${fmt(first.dep - s.settings.leaveLeadMin)}` : 'No morning train found'}</h1>
       <p>{first ? `Catch the ${fmt(first.dep)} from Khandeshwar, platform ${platformsOf(first).join(', ')}. Live checking starts at 5:00.` : 'The timetable has no train to Digha Gaon this morning. Update it in Settings.'}</p>
     </section>
+      <Cards where="below" view="early" />
+    </>
   );
 }

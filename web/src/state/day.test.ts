@@ -3,8 +3,8 @@
  * app is killed and started again, trains run late, vanish or move. The checks hold for every minute of every day.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eveningOptions, evaluate, isHidden, isScheduleOn, runsOn, seedTimetable, liveTargets, sideTrain, stepsFor, watchPlanFor } from '../core/index.ts';
-import type { LiveMap, LiveTrain, Option, Settings, Timetable, WatchPlan } from '../core/index.ts';
+import { eveningOptions, evaluate, isHidden, isOnDay, runsOn, seedTimetable, liveTargets, sideTrain, stepsFor, watchWeek } from '../core/index.ts';
+import type { DayMark, Days, LiveMap, LiveTrain, Option, Settings, Timetable, WatchWeek } from '../core/index.ts';
 import { addDays, epochOf } from '../core/time.ts';
 import { edit, FULL, shift } from '../core/testkit.ts';
 
@@ -14,10 +14,10 @@ interface App { st: Store; act: Actions }
 
 /** The phone: what is saved, and what Android was told. */
 const disk = new Map<string, string>();
-let told: string | null = null, morning: string | null = null;
+let told: string | null = null;
 const phone = {
   get: (k: string) => disk.get(k) ?? null, set: (k: string, v: string) => { disk.set(k, v); },
-  setWatch: (j: string) => { told = j; if (JSON.parse(j).date === null) morning = j; disk.set('watch', j); },
+  setWatch: (j: string) => { told = j; disk.set('watch', j); },
   setToday: (j: string) => { if (j) disk.set('today', j); else disk.delete('today'); },
   httpGet: () => {}, syncTimetable: () => {}, permissions: () => '{}', request: () => {}, testAlert: () => {}, openUrl: () => {},
   systemBars: () => {}, vibrate: () => {}, version: () => 'test', pinWidget: () => false, exit: () => {},
@@ -131,29 +131,35 @@ function check(app: App, schedule: { offNow: boolean }) {
     }
   }
   // What Android watches is what he sees.
-  const w = JSON.parse(told!) as WatchPlan;
+  const w = JSON.parse(told!) as WatchWeek, d = w.days[0]!;
+  if (d.date !== s.date || d.on === schedule.offNow || w.days.length !== 10) fail('Android has another day', { now: s.now, d });
   if (x && !x.done && t) {
     const text = (l: { tripId: string; from: string; dep: number }) => `${l.tripId} ${l.from}${running ? ` ${l.dep}` : ''}`; // a stopped trip is not kept up to date
-    const same = w.legs.map(text).join() === t.option.legs.map(text).join();
-    if (!same || w.dir !== t.option.dir || (w.date !== null && w.date !== s.date)) fail('Android watches other trains', { now: s.now, w, option: t.option });
-  } else if (x && !x.done && w.legs.length) fail('he has not picked yet, but Android watches trains', { now: s.now, w, x });
-  else if ((!x || x.done) && w.date !== null && w.legs.length) fail('the trip is over, but Android still watches it', { now: s.now, w, x });
+    const same = d.legs.map(text).join() === t.option.legs.map(text).join();
+    if (!same || d.dir !== t.option.dir) fail('Android watches other trains', { now: s.now, d, option: t.option });
+  } else if (x && d.legs.length) fail('no train is picked or the trip is over, but Android watches trains', { now: s.now, d, x });
   if (w.alerts !== s.settings.alerts || w.changeMin !== s.settings.changeMin || w.leaveLeadMin !== s.settings.leaveLeadMin) fail('settings of the watch plan', w);
-  const usual = JSON.stringify(watchPlanFor(null, s.tt, s.date, s.settings));
-  if (morning !== usual) fail('Android has an old usual morning', { morning, usual });
+  const usual = watchWeek({ session: null, tt: s.tt, date: s.date, settings: s.settings, days: s.days, today: s.today, health: s.health, now: s.now, asked: s.asked });
+  if (JSON.stringify([w.days.slice(1), w.routine]) !== JSON.stringify([usual.days.slice(1), usual.routine])) fail('Android has old plans for the next days', { w, usual });
+  if (!x && JSON.stringify(d) !== JSON.stringify(usual.days[0])) fail('Android has an old usual morning', { d, usual: usual.days[0] });
   // Saved trips.
   const keys = s.trips.map((r) => r.date + r.dir + r.trains.map((l) => l.tripId).join());
   if (new Set(keys).size !== keys.length || new Set(s.trips.map((r) => r.id)).size !== s.trips.length) fail('a trip is saved twice', s.trips);
   if (disk.has('trips') && JSON.stringify(s.trips) !== disk.get('trips')) fail('trips are not on the disk', s.trips);
 }
 
+const MARKS: DayMark[] = [{ kind: 'leave' }, { kind: 'holiday' }, { kind: 'work' }, { kind: 'work', officeBy: 510 }, { kind: 'work', officeBy: 570 }, { kind: 'work', officeBy: 615 }];
 /** One day. Returns how many trips were saved. */
 async function day(r: Random, date: string, base: Timetable) {
   let tt = base, offNow = false, offFrom = Infinity;
   const kinds = new Map(tt.trips.map((t) => [t.id, r.chance(0.5) ? 'none' as const : r.pick(KINDS)]));
   const calm = r.chance(0.5), leaves = r.int(900, 1290), opened = r.pick([300, 300, 420, 470, 690, 1000]);
   disk.set('timetable', JSON.stringify(tt));
-  offNow = !isScheduleOn(date, null);
+  // Some days are marked in the calendar: leave, a working day, another office time.
+  const mark = r.chance(0.4) ? r.pick(MARKS) : null, days: Days = mark ? { [date]: mark, [addDays(date, 2)]: r.pick(MARKS) } : {};
+  disk.set('days', JSON.stringify(days));
+  const itself = isOnDay(date, null, days);
+  offNow = !itself;
   if (offNow) offFrom = 0;
   clock(date, opened);
   let app = await start();
@@ -170,7 +176,7 @@ async function day(r: Random, date: string, base: Timetable) {
         // The switch: in the app, or on the widget while the app is in the background.
         const on = offNow, widget = r.chance(0.5);
         act(`schedule ${on ? 'on' : 'off'}${widget ? ' by widget' : ''}`, () => {
-          if (widget) { phone.setToday(isScheduleOn(date, null) === on ? '' : JSON.stringify({ date, mode: on ? 'on' : 'off' })); app.st.reloadFromPhone('today'); }
+          if (widget) { phone.setToday(itself === on ? '' : JSON.stringify({ date, mode: on ? 'on' : 'off' })); app.st.reloadFromPhone('today'); }
           else app.act.setSchedule(on);
         });
         offNow = !on; offFrom = offNow ? m : Infinity;

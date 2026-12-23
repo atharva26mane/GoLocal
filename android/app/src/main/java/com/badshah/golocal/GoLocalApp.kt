@@ -1,12 +1,17 @@
 package com.badshah.golocal
 
 import android.app.Application
+import android.app.job.JobScheduler
 import android.content.Context
+import android.os.SystemClock
 import android.os.UserManager
 import android.util.Log
 import com.badshah.golocal.logic.KvStore
 import com.badshah.golocal.logic.SafeHttp
 import com.badshah.golocal.logic.Timetable
+import com.badshah.golocal.logic.Wake
+import com.badshah.golocal.logic.WatchEngine
+import com.badshah.golocal.logic.Watches
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ExecutorService
@@ -42,6 +47,22 @@ internal object Phone {
         files ?: KvStore(File(context.applicationContext.filesDir, "kv")).also { files = it }
     }
 
+    private class Table(val stamp: Long, val table: Timetable?)
+
+    @Volatile
+    private var table: Table? = null
+
+    /** The stored timetable. Read once and kept, because one wake-up looks into it several times. */
+    fun table(context: Context): Timetable? {
+        val store = store(context)
+        val stamp = store.stamp(TIMETABLE)
+        table?.let { if (it.stamp == stamp) return it.table }
+        return Timetable.parse(store.get(TIMETABLE)).also { table = Table(stamp, it) }
+    }
+
+    /** The decisions, with everything that is stored now. */
+    fun engine(context: Context): WatchEngine = Watches.engine(store(context), Place.mayAlways(context), table(context))
+
     fun isUnlocked(context: Context): Boolean = context.getSystemService(UserManager::class.java).isUserUnlocked
 
     /** Runs on another thread. A mistake in there is written to the log and does not close the app. */
@@ -59,7 +80,9 @@ internal object Phone {
     fun seedTimetable(context: Context) {
         val store = store(context)
         val version = BuildConfig.VERSION_CODE.toString()
-        if (store.get(SEED_VERSION) == version && store.get(TIMETABLE) != null) return
+        if (store.get(SEED_VERSION) == version && store.has(TIMETABLE)) return
+        // Version 1 left jobs of a library behind that is not in the app any more.
+        context.getSystemService(JobScheduler::class.java).cancelAll()
         val text = try {
             context.assets.open("seed.json").use { it.readBytes().toString(Charsets.UTF_8) }
         } catch (e: IOException) {
@@ -78,6 +101,10 @@ internal object Events {
     @Volatile
     var visible = false
 
+    /** True while the app is on the screen at all, also behind a question of Android. */
+    @Volatile
+    var onScreen = false
+
     @Volatile
     private var listener: ((String, String) -> Unit)? = null
 
@@ -91,5 +118,16 @@ internal object Events {
 
     fun send(name: String, json: String) {
         listener?.invoke(name, json)
+    }
+}
+
+/** The list on Settings > Battery. */
+internal object WakeLog {
+    /** Not while he looks at the app: that is no wake-up. [began]: SystemClock.elapsedRealtime() */
+    fun add(context: Context, why: String, net: Int, began: Long) {
+        if (Events.visible) return
+        val ms = SystemClock.elapsedRealtime() - began
+        val store = Phone.store(context)
+        synchronized(this) { store.set(Wake.KEY, Wake.add(store.get(Wake.KEY), Wake(System.currentTimeMillis() - ms, why, net, ms))) }
     }
 }

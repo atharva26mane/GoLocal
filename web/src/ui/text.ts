@@ -1,7 +1,7 @@
 /** Small sentences for the screens. Short, calm words from the spec. Times and decisions come from core. */
 import {
-  fmt, matchStation, stationName,
-  type EvalLeg, type Evaluation, type Leg, type LiveTrain, type Option, type Settings, type Timetable,
+  fmt, matchStation, recordOf, stationName,
+  type EvalLeg, type Evaluation, type Leg, type LiveTrain, type Option, type Settings, type Timetable, type TripRecord,
 } from '../core/index.ts';
 import { orList, platformsOf } from './platforms.ts';
 
@@ -102,3 +102,18 @@ export function tipText(o: Option): { bold: string; rest: string } | null {
   const first = i < 0 ? l.tip : l.tip.slice(0, i + 1);
   return { bold: `On the ${fmt(l.dep)}, ${first.charAt(0).toLowerCase()}${first.slice(1)}`, rest: i < 0 ? '' : l.tip.slice(i + 2) };
 }
+
+/** "Today is", "Tomorrow is", "Friday is" */
+export const whenDay = (date: string, today: string) => {
+  const p = parts(date), t = parts(today), n = Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(t.y, t.m - 1, t.d)) / 86400000);
+  return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : n > 0 && n < 7 ? DAYS[p.w]! : `${shortDate(date)}`;
+};
+const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const monthName = (y: number, m: number) => `${LONG_MONTHS[m]} ${y}`;
+/** "Seat on 9 of 10 trips", only when he has answered at least 3 times. */
+export function seatRecord(trips: TripRecord[], o: Option): string | null {
+  const l = mainLeg(o), r = recordOf(trips, { mainFrom: l.from, tripId: l.tripId, mainDep: l.dep, dir: o.dir });
+  return r.n >= 3 && r.answered >= 3 ? `Seat on ${r.seats} of ${r.answered} trips` : null;
+}
+/** "1.2 MB" */
+export const sizeText = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`;

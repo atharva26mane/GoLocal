@@ -1,32 +1,47 @@
 /** The one store of the app. Everything the screens show comes from here, every change goes through commit(). */
 import { useSyncExternalStore } from 'react';
 import {
-  choicesFor, evaluate, ifMissed, isScheduleOn, localDate, minutesOf, phase, recordFrom, seedTimetable, startOffice, tick, watchPlanFor,
-  type Ctx, type Evaluation, type LiveMap, type Option, type Phase, type Session as CoreSession, type Settings, type Timetable, type TodayOverride, type TripChange, type TripRecord,
+  choicesFor, daySettings, evaluate, ifMissed, isOnDay, localDate, minutesOf, noSign, phase, recordFrom, seedTimetable, startOffice, tick, travelled, watchWeek,
+  type Backup, type Contact, type Ctx, type Days, type Evaluation, type Health, type Leg, type LineInfo, type LiveMap, type Option, type Phase, type PlaceCheck, type Reminder, type Session as CoreSession, type Settings, type Timetable, type TodayOverride, type TripChange, type TripRecord,
 } from '../core/index.ts';
 import { native, save } from '../bridge.ts';
-import { readLearn, readSession, readSettings, readSync, readTimetable, readToday, readTrips } from './saved.ts';
+import {
+  readAsked, readContacts, readDays, readHealth, readLearn, readNoticeSeen, readPlaces, readRemind, readSession, readSettings, readSync, readTimetable, readToday, readTrips, readUpdate,
+} from './saved.ts';
 
 /**
  * `seen`: he closed the "You reached office" card. `off`: "Leave today" was switched on during this trip (the widget
- * writes it too, see SavedTrip in Kotlin). Both are kept inside the session so they survive a restart.
+ * writes it too, see SavedTrip in Kotlin). `leftHome`: he said so, no last call. `coming`: trains he sees coming although
+ * they send no report. All are kept inside the session so they survive a restart.
  */
-export type Session = CoreSession & { seen?: boolean; off?: boolean };
+export type Session = CoreSession & { seen?: boolean; off?: boolean; leftHome?: boolean; coming?: string[] };
 export type Learn = Record<string, { same: number; changed: number }>;
 export interface Sync { lastOkAt?: string | number | null; lastTryAt?: string | number | null; etag?: string | null; changes?: (TripChange & { at?: string | number })[]; error?: string | null }
-export interface Perms { notifications: boolean; exactAlarms: boolean; battery: boolean }
+export interface Perms { notifications: boolean; exactAlarms: boolean; battery: boolean; location: 'off' | 'open' | 'always' }
+/** A new version of the app. `day`: when it was looked for by itself the last time. */
+export interface UpdateInfo { versionCode?: number; versionName: string; notes: string[]; size?: number }
+export interface Update { day: string; info: UpdateInfo | null; busy?: boolean; progress?: number | null; error?: string | null; /** he asked, and there is none */ none?: boolean }
 export type Tab = 'today' | 'trips' | 'settings';
-export type Page = { name: 'platforms'; station?: string } | { name: 'live' } | { name: 'test' } | { name: 'changes' };
+export type SettingsPage = 'works' | 'alerts' | 'location' | 'rules' | 'messages' | 'timetable' | 'backup' | 'update' | 'battery' | 'check';
+/** `up`: the page he came from, for the back button. */
+export type Page = ({ name: 'platforms'; station?: string } | { name: 'others'; tripId: string } | { name: 'live' | 'test' | 'changes' | 'days' | SettingsPage }) & { up?: Page };
 export type SheetName =
   | { name: 'trip'; id: string } | { name: 'notOnTrain' }
-  | { name: 'leaveLeadMin' | 'officeBy' | 'digToOfficeMin' | 'homeWalkMin' | 'changeMin' | 'officePlace' | 'widget' };
+  | { name: 'day'; date: string } | { name: 'contact'; id: Contact['id'] } | { name: 'restore'; backup: Backup }
+  | { name: 'line' | 'tell' | 'pass' | 'update' }
+  | { name: 'leaveLeadMin' | 'officeBy' | 'digToOfficeMin' | 'homeWalkMin' | 'changeMin' | 'wakeBeforeMin' | 'morningUntil' | 'officePlace' | 'widget' };
 /** Test mode: a pretended clock. Lives only in memory, so nothing real is ever touched. */
-export interface Test { offset: number; late: number; follow: boolean; /** every start of the test is a new run */ run?: number }
-export interface Snack { id: number; text: string; undo?: Pick<State, 'session' | 'learn' | 'trips'> }
+export interface Test { offset: number; late: number; follow: boolean; show?: Show; /** every start of the test is a new run */ run?: number }
+/** What the test pretends besides the time: the cards that come only on special days. */
+export type Show = 'holiday' | 'sign' | 'line' | 'place' | 'pass' | 'call';
+export interface Snack { id: number; text: string; undo?: Partial<State> }
 
 export interface State {
   date: string; now: number;
   settings: Settings; today: TodayOverride | null; session: Session | null; trips: TripRecord[]; learn: Learn;
+  days: Days; asked: Record<string, true>; health: Health; places: PlaceCheck[]; contacts: Contact[]; remind: Reminder | null; noticeSeen: string[];
+  /** state of the lines, only as long as the app is open */
+  line: LineInfo | null; lineBusy: boolean; update: Update;
   tt: Timetable; live: LiveMap; sync: Sync; syncing: boolean; perms: Perms;
   test: Test | null;
   tab: Tab; page: Page | null; sheet: SheetName | null; snack: Snack | null;
@@ -39,17 +54,24 @@ const KEEP_TRIPS = 400;
 export const clockMs = (test: Test | null = state.test) => Date.now() + (test?.offset ?? 0);
 
 export function readPerms(): Perms {
-  const ok = { notifications: true, exactAlarms: true, battery: true };
+  const ok: Perms = { notifications: true, exactAlarms: true, battery: true, location: 'off' };
   try { return { ...ok, ...(JSON.parse(native().permissions()) as Partial<Perms>) }; } catch { return ok; }
 }
 /** Everything that is saved on the phone. */
-const readSaved = () => ({ settings: readSettings(), today: readToday(), session: readSession(), trips: readTrips(), learn: readLearn(), tt: readTimetable(), sync: readSync() });
+const readSaved = () => ({
+  settings: readSettings(), today: readToday(), session: readSession(), trips: readTrips(), learn: readLearn(), tt: readTimetable(), sync: readSync(),
+  days: readDays(), asked: readAsked(), health: readHealth(), places: readPlaces(), contacts: readContacts(), remind: readRemind(), noticeSeen: readNoticeSeen(), update: readUpdate(),
+});
 
 function clockOf(test: Test | null) { const d = new Date(Date.now() + (test?.offset ?? 0)); return { date: localDate(d), now: minutesOf(d) }; }
 
 let state: State = {
-  ...clockOf(null), ...readSaved(), live: {}, syncing: false, perms: readPerms(), test: null, tab: 'today', page: null, sheet: null, snack: null,
+  ...clockOf(null), ...readSaved(), live: {}, line: null, lineBusy: false, syncing: false, perms: readPerms(), test: null, tab: 'today', page: null, sheet: null, snack: null,
 };
+function memo<A extends unknown[], R>(fn: (...a: A) => R) {
+  let last: A | null = null, out: R;
+  return (...a: A): R => { if (!last || a.some((x, i) => x !== last![i])) { out = fn(...a); last = a; } return out; };
+}
 const listeners = new Set<() => void>();
 const after = new Set<(s: State, prev: State) => void>();
 export const getState = () => state;
@@ -59,8 +81,13 @@ export function useApp<T>(select: (s: State) => T): T {
   return useSyncExternalStore((l) => { listeners.add(l); return () => void listeners.delete(l); }, () => select(state));
 }
 
-export const ctxOf = (s: State = state): Ctx => ({ tt: s.tt, date: s.date, now: s.now, settings: s.settings, live: s.live });
-export const isOn = (s: State = state) => isScheduleOn(s.date, s.today);
+/** His settings with the office time of this day. */
+export const prefsOf = memo((settings: Settings, days: Days, date: string) => daySettings(settings, days, date));
+export const prefs = (s: State = state) => prefsOf(s.settings, s.days, s.date);
+export const ctxOf = (s: State = state): Ctx => ({ tt: s.tt, date: s.date, now: s.now, settings: prefs(s), live: s.live, days: s.days });
+export const isOn = (s: State = state) => isOnDay(s.date, s.today, s.days);
+/** What the day does by itself, without the switch of today. */
+export const dayIsOn = (s: State, date = s.date) => isOnDay(date, null, s.days);
 
 /** Saves a finished trip once: the same trip is never added twice, not even after a restart in the middle. */
 function addTrip(trips: TripRecord[], rec: TripRecord): TripRecord[] {
@@ -94,10 +121,11 @@ const lastMove = (x: Session) => Math.max(x.startedAt, x.chosenAt ?? 0, ...(x.mi
 /** Brings the session in line with the clock, the live data and the timetable. All decisions are made by core. */
 function settle(s: State): State {
   let session = s.session, trips = s.trips, live = s.live;
+  const settings = prefs(s);
   if (session && session.date !== s.date) {
     // A trip from an earlier day that ended while the app was closed. There is no session on a day that was off.
-    if (!session.done && session.option && !session.needChoice && !session.off)
-      trips = addTrip(trips, recordFrom(session, evaluate(session.option, {}, s.tt, session.date, 1439, s.settings)));
+    if (!session.done && session.option && !session.needChoice && !session.off && travelled(session, s.places))
+      trips = addTrip(trips, recordFrom(session, evaluate(session.option, {}, s.tt, session.date, 1439, prefsOf(s.settings, s.days, session.date))));
     session = null;
   }
   if (!isOn(s)) {
@@ -107,7 +135,7 @@ function settle(s: State): State {
     if (session?.off) {
       const { off: _off, ...on } = session;
       // On again: the trip goes on, unless it would have ended in the meantime. Then he did not take it.
-      session = on.option && phase(on, evaluate(on.option, live, s.tt, s.date, s.now, s.settings), s.now, s.settings) === 'done' ? null : on;
+      session = on.option && phase(on, evaluate(on.option, live, s.tt, s.date, s.now, settings), s.now, settings) === 'done' ? null : on;
     }
     if (session && !session.done && !session.option && (session.dir === 'office' ? s.now >= MORNING_TO : s.now > lastMove(session) + 60)) session = null;
     if (!session && s.now >= MORNING_FROM && s.now < MORNING_TO && !trips.some((t) => t.date === s.date && t.dir === 'office')) {
@@ -117,34 +145,38 @@ function settle(s: State): State {
     if (session && !session.done) {
       live = keepArrived(s, session);
       const next: Session = tick(session, { ...c, live });
-      if (next.done && next.option)
-        trips = addTrip(trips, recordFrom(next, evaluate(next.option, live, s.tt, s.date, s.now, s.settings)));
+      // He was still at the station and never got in: nothing to save.
+      if (next.done && next.option && travelled(next, s.places))
+        trips = addTrip(trips, recordFrom(next, evaluate(next.option, live, s.tt, s.date, s.now, settings)));
       session = next;
     }
   }
-  return session === s.session && trips === s.trips && live === s.live ? s : { ...s, session, trips, live };
+  const remind = s.remind && (s.remind.date !== s.date || s.now > s.remind.leaveBy || !isOn(s)) ? null : s.remind;
+  return session === s.session && trips === s.trips && live === s.live && remind === s.remind ? s : { ...s, session, trips, live, remind };
 }
-let lastUsual = '', lastWatch = '';
+let lastWatch = '';
 /** Kept only when Android really has it, so a failed one is told again with the next change. */
 function tellWatch(json: string) { native().setWatch(json); lastWatch = json; }
 /** What is on the phone now. A value that could not be saved stays different here and is tried again with the next change. */
-const onPhone = (s: State) => ({ trips: s.trips, learn: s.learn, session: s.session, settings: s.settings, today: s.today });
+const onPhone = (s: State) => ({
+  trips: s.trips, learn: s.learn, session: s.session, settings: s.settings, today: s.today,
+  days: s.days, asked: s.asked, health: s.health, places: s.places, contacts: s.contacts, noticeSeen: s.noticeSeen, remind: s.remind,
+});
 let saved = onPhone(state);
 function put<K extends keyof typeof saved>(key: K, value: (typeof saved)[K], write: () => void) {
   if (saved[key] === value) return;
   try { write(); saved = { ...saved, [key]: value }; } catch (e) { console.error(e); }
 }
 function persist(s: State) {
-  for (const k of ['trips', 'learn', 'session', 'settings'] as const) {
+  for (const k of ['trips', 'learn', 'session', 'settings', 'days', 'asked', 'health', 'places', 'contacts', 'noticeSeen'] as const) {
     // A finished trip that could not be added to Trips stays open on the phone. Else it would be lost with a restart.
     if (k === 'session' && s.session?.done && saved.trips !== s.trips) continue;
     put(k, s[k], () => save(k, s[k]));
   }
   put('today', s.today, () => native().setToday(s.today ? JSON.stringify(s.today) : ''));
-  // Android keeps the usual morning and the plan of today apart. It must know both, also when he only opens the app in
-  // the middle of a trip: tomorrow morning the alert comes from the first one. "Leave today" is checked by Android.
-  const usual = JSON.stringify(watchPlanFor(null, s.tt, s.date, s.settings)), watch = JSON.stringify(watchPlanFor(s.session, s.tt, s.date, s.settings));
-  if (usual !== lastUsual) { tellWatch(usual); lastUsual = usual; }
+  put('remind', s.remind, () => native().setReminder(s.remind ? JSON.stringify(s.remind) : ''));
+  // Today, the next days and the usual morning, so that every alarm is right without opening the app again.
+  const watch = JSON.stringify(watchWeek({ session: s.session, tt: s.tt, date: s.date, settings: s.settings, days: s.days, today: s.today, health: s.health, now: s.now, asked: s.asked }));
   if (watch !== lastWatch) tellWatch(watch);
 }
 
@@ -157,6 +189,8 @@ function settleSafely(s: State): State {
 /** A sheet about something that is over closes. Else it would take one press of the back button, or open again by itself later. */
 function fitSheet(s: State): State {
   const name = s.sheet?.name;
+  if (name === 'tell' && (!s.session || s.session.done || !isOn(s))) return { ...s, sheet: null };
+  if (s.page?.name === 'others' && !s.session?.option?.legs.some((l) => l.tripId === (s.page as { tripId: string }).tripId)) s = { ...s, page: null };
   if (name === 'trip' ? s.trips.some((t) => t.id === (s.sheet as { id: string }).id) : name !== 'notOnTrain') return s;
   const p = name === 'notOnTrain' && isOn(s) && !s.session?.needChoice ? tripOf(s)?.phase : null;
   return p === 'ride1' || p === 'change' || p === 'ride2' ? s : { ...s, sheet: null };
@@ -183,7 +217,12 @@ let runs = 0;
 export function startTest(t: Test) {
   const test = { ...t, run: ++runs }, c = clockOf(test);
   // His real trips are shown, but nothing of the pretended day: a trip saved today, or in the last test, would end this one before it begins.
-  commit({ test, ...c, session: null, today: null, trips: readTrips().filter((x) => x.date !== c.date), learn: readLearn(), live: {}, tab: 'today', page: null, sheet: null, snack: null });
+  const days = readDays();
+  if (t.show !== undefined) delete days[c.date];
+  commit({
+    test, ...c, session: null, today: null, trips: readTrips().filter((x) => x.date !== c.date), learn: readLearn(), live: {}, tab: 'today', page: null, sheet: null, snack: null,
+    line: null, places: [], noticeSeen: [], remind: null, health: { lastOkDay: null, badDays: [] }, days: t.show === 'holiday' ? {} : days, asked: t.show === 'holiday' ? {} : readAsked(),
+  });
 }
 export function changeTest(p: Partial<Test>) {
   if (!state.test) return;
@@ -195,7 +234,7 @@ export function stopTest() {
   if (!state.test) return;
   const real = readSaved();
   saved = { ...saved, ...real };
-  commit({ ...real, test: null, live: {}, ...clockOf(null), page: null, sheet: null, snack: null, tab: 'today' });
+  commit({ ...real, test: null, live: {}, line: null, ...clockOf(null), page: null, sheet: null, snack: null, tab: 'today' });
 }
 
 /** Reads again what Android may have changed while the app was in the background. */
@@ -212,29 +251,72 @@ export function reloadFromPhone(what: 'today' | 'timetable' | 'all') {
     // It came from the phone, so it is not written back.
     if (!state.test && JSON.stringify(today) !== JSON.stringify(state.today)) { state = { ...state, today }; saved = { ...saved, today }; }
   }
+  // Checks that Android made while the app was closed.
+  if (what === 'all' && !state.test) {
+    const got = { health: readHealth(), places: readPlaces(), remind: readRemind() };
+    for (const k of ['health', 'places', 'remind'] as const) if (saved[k] === state[k] && JSON.stringify(got[k]) !== JSON.stringify(state[k])) { state = { ...state, [k]: got[k] }; saved = { ...saved, [k]: got[k] }; }
+  }
   commit(p);
 }
 
 /* ---------- derived ---------- */
 export interface Trip { session: Session; option: Option; ev: Evaluation; phase: Phase }
-function memo<A extends unknown[], R>(fn: (...a: A) => R) {
-  let last: A | null = null, out: R;
-  return (...a: A): R => { if (!last || a.some((x, i) => x !== last![i])) { out = fn(...a); last = a; } return out; };
-}
 const derive = memo((session: Session | null, live: LiveMap, tt: Timetable, date: string, now: number, settings: Settings): Trip | null => {
   if (!session?.option) return null;
   const ev = evaluate(session.option, live, tt, date, now, settings);
   return { session, option: session.option, ev, phase: phase(session, ev, now, settings) };
 });
 /** The running trip with its delays and phase, or null. */
-export const tripOf = (s: State) => derive(s.session, s.live, s.tt, s.date, s.now, s.settings);
+export const tripOf = (s: State) => derive(s.session, s.live, s.tt, s.date, s.now, prefs(s));
 const chooseList = memo((session: Session, live: LiveMap, tt: Timetable, date: string, now: number, settings: Settings) => {
   const list = choicesFor(session, { tt, date, now, settings, live });
   // Still at home: a train that leaves before he can walk to the station is no choice.
   if (session.dir !== 'office' || derive(session, live, tt, date, now, settings)?.phase !== 'before') return list;
   return list.filter((o) => evaluate(o, live, tt, date, now, settings).legs[0]!.dep >= now + settings.homeWalkMin);
 });
-export const choicesOf = (s: State): Option[] => (s.session ? chooseList(s.session, s.live, s.tt, s.date, s.now, s.settings) : []);
+export const choicesOf = (s: State): Option[] => (s.session ? chooseList(s.session, s.live, s.tt, s.date, s.now, prefs(s)) : []);
 const missList = memo((session: Session, live: LiveMap, tt: Timetable, date: string, now: number, settings: Settings) => ifMissed(session, { tt, date, now, settings, live }));
 /** Rows of "If you miss it". */
-export const backupsOf = (s: State): Option[] => (s.session?.option ? missList(s.session, s.live, s.tt, s.date, s.now, s.settings) : []);
+export const backupsOf = (s: State): Option[] => (s.session?.option ? missList(s.session, s.live, s.tt, s.date, s.now, prefs(s)) : []);
+
+/** The train he gets into next. Null when he sits in the last one or walks. */
+export function nextLeg(t: Trip | null): Leg | null {
+  if (!t || t.session.done) return null;
+  return t.phase === 'before' || t.phase === 'board1' ? t.option.legs[0]! : t.phase === 'ride1' || t.phase === 'change' ? t.option.legs[t.option.legs.length - 1]! : null;
+}
+/** The train he waits for sends nothing while the others do. */
+export function lostTrain(s: State): Leg | null {
+  const leg = nextLeg(tripOf(s));
+  return leg && !s.session!.needChoice && !s.session!.coming?.includes(leg.tripId) && noSign(leg, s.live, s.tt, s.date, s.now) ? leg : null;
+}
+/** The ways without that train, for "Show other trains". */
+export const waysWithout = (s: State, tripId: string): Option[] => (s.session ? choicesFor({ ...s.session, missed: [...s.session.missed, tripId] }, ctxOf(s)) : []);
+/** He seems to be at the station his train has left. Null when he has answered, or a later look says that he is on the way. */
+export function stillThere(s: State): { check: PlaceCheck; leg: Leg } | null {
+  if (!s.session || s.session.done || !isOn(s)) return null;
+  const check = s.places.find((p) => p.date === s.session!.date && p.result !== 'unknown'), leg = s.session.option?.legs.find((l) => l.tripId === check?.tripId);
+  return check && leg && check.result === 'still' && !check.answer ? { check, leg } : null;
+}
+/** The status of the lines, while it is new enough to be true. */
+export const lineNow = (s: State): LineInfo | null => (s.line && clockMs(s.test) - s.line.fetchedAt < 3600000 ? s.line : null);
+/** End of his train pass. In a test it ends in two days. */
+export const passOf = (s: State): string => (s.test?.show === 'pass' ? addDays(s.date, 2) : s.settings.passUntil);
+/** The new version he can get. Null when this one is as new. */
+export function newVersion(s: State): UpdateInfo | null {
+  const a = s.update.info, mine = native().version().split('.').map(Number), other = a?.versionName.split('.').map(Number) ?? [];
+  if (!a || mine.some(Number.isNaN) || other.some(Number.isNaN)) return a;
+  const i = other.findIndex((n, k) => n !== (mine[k] ?? 0));
+  return i >= 0 && other[i]! > (mine[i] ?? 0) ? a : null;
+}
+export function addDays(date: string, n: number): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return localDate(new Date(y, m - 1, d + n));
+}
+/** The day of the last timetable update when more than 3 working days have passed since. */
+export const oldTimetable = memo((lastOk: Sync['lastOkAt'], date: string, days: Days): string | null => {
+  const at = lastOk == null || lastOk === '' ? null : new Date(lastOk);
+  if (!at || Number.isNaN(at.getTime())) return null;
+  const from = localDate(at);
+  for (let d = addDays(from, 1), n = 0, i = 0; d <= date && i < 60; d = addDays(d, 1), i++) if (isOnDay(d, null, days) && ++n > 3) return from;
+  return null;
+});

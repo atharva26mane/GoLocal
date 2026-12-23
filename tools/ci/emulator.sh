@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Runs on the emulator of the build machine: first PhoneTest.kt inside the app, then one real alarm with the app closed.
-# Everything it sees goes to out/device.
+# Everything it sees goes to device-<api>.
 set -uo pipefail
 app=com.badshah.golocal
-dir="$GOLOCAL_OUT/device"
+api=${GOLOCAL_API:-34}
+# "--soft" on a system that may fail, see run.sh
+soft=${GOLOCAL_SOFT:-}
+dir="$GOLOCAL_OUT/device-$api"
 mkdir -p "$dir"
 
 adb wait-for-device
@@ -50,19 +53,27 @@ print(int(datetime.datetime.fromisoformat(leave).replace(tzinfo=zoneinfo.ZoneInf
   adb shell cmd statusbar expand-notifications
   sleep 2
   adb exec-out screencap -p > "$dir/real-alarm.png"
-  if grep -q "Leave home now" "$dir/real-alarm.txt"; then
-    echo "The alarm rang with the app closed"
-  else
+  adb exec-out run-as "$app" cat files/kv/wakes.json > "$dir/real-wakes.json"
+  echo "Wake-ups: $(cat "$dir/real-wakes.json")"
+  if ! grep -q "Leave home now" "$dir/real-alarm.txt"; then
     echo "NO leave-home notification after the alarm time"
     return 1
   fi
+  echo "The alarm rang with the app closed"
+  if ! grep -q "id=50" "$dir/real-alarm.txt"; then
+    echo "NO step on the lock screen"
+    return 1
+  fi
+  echo "The current step is on the lock screen"
 }
 
 export -f tests real_alarm
 export app dir
 result=0
-bash tools/ci/run.sh emulator-tests bash -c tests || result=1
-bash tools/ci/run.sh emulator-real-alarm bash -c real_alarm || result=1
+# shellcheck disable=SC2086  # $soft is one word or nothing
+bash tools/ci/run.sh $soft "emulator-$api-tests" bash -c tests || result=1
+# shellcheck disable=SC2086
+bash tools/ci/run.sh $soft "emulator-$api-real-alarm" bash -c real_alarm || result=1
 adb shell dumpsys package "$app" > "$dir/package.txt" 2>&1
 kill "$logcat" 2>/dev/null
 grep -A25 "FATAL EXCEPTION" "$dir/logcat.txt" > "$dir/crashes.txt" || rm -f "$dir/crashes.txt"
