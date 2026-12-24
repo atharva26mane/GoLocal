@@ -1,0 +1,52 @@
++ npm --prefix web run build
+
+> golocal-web@1.0.0 build
+> tsc --noEmit && vite build
+
+[36mvite v8.4.5 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 125 modules transformed.
+rendering chunks...
+computing gzip size...
+../android/app/src/main/assets/www/index.html                                         0.45 kB │ gzip:   0.30 kB
+../android/app/src/main/assets/www/assets/doto-latin-900-normal-4WJMlB6x.woff2        4.03 kB
+../android/app/src/main/assets/www/assets/doto-latin-900-normal-D1bF_x6I.woff         5.46 kB
+../android/app/src/main/assets/www/assets/door-still-vuS_U7oe.webp                   12.72 kB
+../android/app/src/main/assets/www/assets/street-still-C3QFpk0M.webp                 14.51 kB
+../android/app/src/main/assets/www/assets/dooreve-still-3Wf1roVo.webp                15.40 kB
+../android/app/src/main/assets/www/assets/windowday-still-0mUaSvSk.webp              16.29 kB
+../android/app/src/main/assets/www/assets/crowd-still-Cu3u3xVP.webp                  17.55 kB
+../android/app/src/main/assets/www/assets/standing-still-BzpKum_F.webp               18.16 kB
+../android/app/src/main/assets/www/assets/arriveeve-still-BZyYYbr1.webp              18.22 kB
+../android/app/src/main/assets/www/assets/idleT-still-C01NuzvB.webp                  18.77 kB
+../android/app/src/main/assets/www/assets/arrive-still-BqwWr8gZ.webp                 18.79 kB
+../android/app/src/main/assets/www/assets/idleN-still-Cc3g1xqp.webp                  18.80 kB
+../android/app/src/main/assets/www/assets/idleP-still-C5DsGnHf.webp                  18.87 kB
+../android/app/src/main/assets/www/assets/idleV-still-Cb1-SB0y.webp                  18.88 kB
+../android/app/src/main/assets/www/assets/crowdeve-still-bMWh6Zqt.webp               19.18 kB
+../android/app/src/main/assets/www/assets/idleVe-still-C-JTzReC.webp                 20.57 kB
+../android/app/src/main/assets/www/assets/idlePe-still-DwOJmBCK.webp                 20.61 kB
+../android/app/src/main/assets/www/assets/idleTe-still-DGm41Qcj.webp                 20.70 kB
+../android/app/src/main/assets/www/assets/idleNe-still-DBv0EDZD.webp                 20.82 kB
+../android/app/src/main/assets/www/assets/windownight-still-fkZnVmSw.webp            22.56 kB
+../android/app/src/main/assets/www/assets/archivo-latin-wdth-normal-DY7AcnAa.woff2   90.10 kB
+../android/app/src/main/assets/www/assets/arrive-WH236iIw.webp                      230.81 kB
+../android/app/src/main/assets/www/assets/door-D-K1ef0v.webp                        280.40 kB
+../android/app/src/main/assets/www/assets/arriveeve-DGI3AjMG.webp                   321.02 kB
+../android/app/src/main/assets/www/assets/dooreve-BG_KCeKt.webp                     353.45 kB
+../android/app/src/main/assets/www/assets/windowday-DjRsOp0j.webp                   387.89 kB
+../android/app/src/main/assets/www/assets/standing-RSDixxpR.webp                    420.77 kB
+../android/app/src/main/assets/www/assets/crowd-Cg4L0kSj.webp                       426.99 kB
+../android/app/src/main/assets/www/assets/crowdeve-B07f6yG0.webp                    449.11 kB
+../android/app/src/main/assets/www/assets/street-DRP4LaUN.webp                      515.00 kB
+../android/app/src/main/assets/www/assets/windownight-BFcf2TIf.webp                 525.37 kB
+../android/app/src/main/assets/www/assets/index-Cyj1POqT.css                         62.17 kB │ gzip:  13.88 kB
+../android/app/src/main/assets/www/assets/More-jKY1vvyn.js                           14.63 kB │ gzip:   5.83 kB
+../android/app/src/main/assets/www/assets/index-BSlVmFWC.js                         742.21 kB │ gzip: 198.42 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 322ms[39m

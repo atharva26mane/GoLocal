@@ -1,0 +1,2 @@
++ bash tools/ci/signing-key.sh
+Signing with the key from the cache

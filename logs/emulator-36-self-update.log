@@ -1,0 +1,13 @@
++ bash -c self_update
+Starting: Intent { cmp=com.badshah.golocal/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.badshah.golocal/.MainActivity
+TotalTime: 1529
+WaitTime: 1532
+Complete
+before:     lastUpdateTime=2026-12-24 22:28:14
+after:      lastUpdateTime=2026-12-24 22:31:01
+    installerPackageName=com.badshah.golocal
+    initiatingPackageName=com.badshah.golocal
+Installed without a question, data and alarms are there

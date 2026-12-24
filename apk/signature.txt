@@ -1,0 +1,4 @@
+Signer #1 certificate DN: CN=GoLocal
+Signer #1 certificate SHA-256 digest: 8755063bd0fcab1b8208e07ae45bfe7c2ee51befdca7b28b381a628138d7cf9e
+Signer #1 certificate SHA-1 digest: ac79071cf390871eee28358369c7950bf4c1baab
+Signer #1 certificate MD5 digest: 4733e301f5c75445c1c71fafeae4f37b

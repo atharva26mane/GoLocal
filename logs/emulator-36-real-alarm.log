@@ -1,0 +1,15 @@
++ bash -c real_alarm
+restarting adbd as root
+Starting: Intent { cmp=com.badshah.golocal/.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: com.badshah.golocal/.MainActivity
+TotalTime: 1364
+WaitTime: 1368
+Complete
+Alarms: {"leave":"2026-12-25T07:10","check":"2026-12-25T07:05","day":"2026-12-25T06:02","reminder":null,"widget":null}, time zone Asia/Kolkata
+Fri Dec 25 07:09:00 IST 2026
+Fri Dec 25 07:10:30 IST 2026
+Wake-ups: [{"at":1798162800007,"why":"leave","net":0,"ms":67},{"at":1798162741863,"why":"check","net":5,"ms":347},{"at":1798162740427,"why":"day","net":2,"ms":1433},{"at":1798131662328,"why":"boot","net":0,"ms":479}]
+The alarm rang with the app closed
+The current step is on the lock screen

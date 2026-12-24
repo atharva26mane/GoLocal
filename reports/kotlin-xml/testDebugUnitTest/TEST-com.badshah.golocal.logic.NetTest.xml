@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.badshah.golocal.logic.NetTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-24T16:55:46.097Z" hostname="runnervmdxvd2" time="0.571">
+  <properties/>
+  <testcase name="readsAnswers" classname="com.badshah.golocal.logic.NetTest" time="0.035"/>
+  <testcase name="givesUpOnBigAndSlowAnswers" classname="com.badshah.golocal.logic.NetTest" time="0.525"/>
+  <testcase name="sendsTheEtagBack" classname="com.badshah.golocal.logic.NetTest" time="0.002"/>
+  <testcase name="onlyTheOneSiteIsAllowed" classname="com.badshah.golocal.logic.NetTest" time="0.001"/>
+  <testcase name="staysOnTheSite" classname="com.badshah.golocal.logic.NetTest" time="0.007"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

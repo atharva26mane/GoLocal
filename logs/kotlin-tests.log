@@ -1,0 +1,292 @@
++ gradle -p android --stacktrace testDebugUnitTest
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:generateDebugResValues FROM-CACHE
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources FROM-CACHE
+> Task :app:mergeDebugResources FROM-CACHE
+> Task :app:packageDebugResources FROM-CACHE
+> Task :app:parseDebugLocalResources FROM-CACHE
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug FROM-CACHE
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:javaPreCompileDebug FROM-CACHE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :app:processDebugManifestForPackage
+> Task :app:processDebugResources
+> Task :app:compileDebugKotlin
+> Task :app:compileDebugJavaWithJavac
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:processDebugJavaRes
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+
+> Task :app:testDebugUnitTest
+
+BoardTest > waitsForALateTrain PASSED
+
+BoardTest > silentWhenThereIsNothingToAsk PASSED
+
+BoardTest > ringsOnceWhenTheTrainComesIn PASSED
+
+ClockTest > widgetWords PASSED
+
+ClockTest > overrideIsReadCarefully PASSED
+
+ClockTest > weekdaysCountFromSunday PASSED
+
+ClockTest > scheduleFollowsTheWeekUnlessChangedForThatDay PASSED
+
+ClockTest > updateDayStartsAtSix PASSED
+
+ClockTest > minutesOfTheDay PASSED
+
+ClockTest > timesLookTheSameInEveryLanguage PASSED
+
+ClockTest > marksAreReadCarefully PASSED
+
+DownTest > theBoardHasTwoAnswers PASSED
+
+DownTest > anAnswerInTheAppEndsTheAlert PASSED
+
+DownTest > theWayAsABar PASSED
+
+DownTest > aReportOfTheOpenAppCountsForTheClosedOne PASSED
+
+DownTest > followsTheDelay PASSED
+
+DownTest > asksOnceHowItWas PASSED
+
+DownTest > withoutInternetTheLastKnownDelayCounts PASSED
+
+DownTest > whatHeSaidInTheAppCountsAsWell PASSED
+
+DownTest > theLinesOfTheWidget PASSED
+
+DownTest > aPlanFromBeforeTheUpdateCallsToo PASSED
+
+DownTest > leavingEarlySilencesTheAlertToLeave PASSED
+
+DownTest > whatHeSaysMovesTheStepOn PASSED
+
+DownTest > couldNotGetDown PASSED
+
+DownTest > aVeryLateTrainStillCalls PASSED
+
+DownTest > tomorrowStartsClean PASSED
+
+DownTest > theWidgetNeverWakesThePhone PASSED
+
+DownTest > everyButtonIsAnAnswer PASSED
+
+DownTest > neverWhenThereIsNothingToCallFor PASSED
+
+DownTest > wordsWithoutATrainOrWithoutSenseChangeNothing PASSED
+
+DownTest > hisOwnMinutesForEachWay PASSED
+
+DownTest > aTrainHeIsInIsNotLookedForAnyMore PASSED
+
+DownTest > callsTwoMinutesBeforeHisStation PASSED
+
+EngineTest > asksOnlyWhatHelps PASSED
+
+EngineTest > aTrainThatDoesNotRunTodayIsNotPromised PASSED
+
+EngineTest > aLostChangeLeavesNoWrongStep PASSED
+
+EngineTest > lastCall PASSED
+
+EngineTest > lateWordsAreExact PASSED
+
+EngineTest > theRhythmOfTheLooks PASSED
+
+EngineTest > aLateSecondTrainStillWaits PASSED
+
+EngineTest > leaveAlertSkipsDaysOff PASSED
+
+EngineTest > didYouMissIt PASSED
+
+EngineTest > extraSentences PASSED
+
+EngineTest > leaveOfficeBy PASSED
+
+EngineTest > speaksAgainOnlyWhenItGetsWorse PASSED
+
+EngineTest > theNextAlertIsReadyForALockedPhone PASSED
+
+EngineTest > aStoppedTripIsForgotten PASSED
+
+EngineTest > theDayHasItsOwnPlan PASSED
+
+EngineTest > noSignOfHisTrain PASSED
+
+EngineTest > theStepsOfAMorning PASSED
+
+EngineTest > lookingAtTheAppPausesTheClosedOne PASSED
+
+EngineTest > swipedAwayStaysAway PASSED
+
+EngineTest > theStepsOfAnEvening PASSED
+
+EngineTest > leaveAlertRingsAtTenPastSeven PASSED
+
+EngineTest > placesOnTheWay PASSED
+
+EngineTest > aNewVersionWaitsUntilNoTripIsNear PASSED
+
+EngineTest > theStateSurvivesItsFile PASSED
+
+EngineTest > leaveAlertFollowsTheStoredTimetable PASSED
+
+EngineTest > aBadLineIsToldBeforeHeLeaves PASSED
+
+EngineTest > aSiteThatSaysNoIsLeftAlone PASSED
+
+HopTest > heStaysInByHimself PASSED
+
+HopTest > theOtherTrainIsLost PASSED
+
+HopTest > theWebPartWritesIt PASSED
+
+HopTest > changeOnTheWay PASSED
+
+HopTest > aNormalChange PASSED
+
+HopTest > theBagRingsFiveMinutesBefore PASSED
+
+JsonTest > quotedTextIsSafeInJavaScript PASSED
+
+JsonTest > writesWhatItReads PASSED
+
+JsonTest > refusesBrokenText PASSED
+
+JsonTest > handsOverItemsAcrossBufferEdges PASSED
+
+JsonTest > readsEveryKindOfValue PASSED
+
+LiveTest > twoBadDaysInARowMeanTrouble PASSED
+
+LiveTest > theWakeLogKeepsSixty PASSED
+
+LiveTest > judgesThePlace PASSED
+
+LiveTest > readsTheStatusOfTheHarbourLine PASSED
+
+LiveTest > onlyHisOwnReleaseIsAccepted PASSED
+
+LiveTest > readsLiveAnswers PASSED
+
+LiveTest > onlyAFreshStatusOfTodayCounts PASSED
+
+LiveTest > placeFilesHoldNoCoordinates PASSED
+
+LiveTest > theThaneLineIsJudgedByItsTrains PASSED
+
+LiveTest > aHugeOrStrangeAnswerDoesNoHarm PASSED
+
+NetTest > readsAnswers PASSED
+
+NetTest > givesUpOnBigAndSlowAnswers PASSED
+
+NetTest > sendsTheEtagBack PASSED
+
+NetTest > onlyTheOneSiteIsAllowed PASSED
+
+NetTest > staysOnTheSite PASSED
+
+PowerTest > theLocationCostsOneMoreWakeUp PASSED
+
+PowerTest > lateTrainsAndABrokenSiteStayWithinLimits PASSED
+
+PowerTest > gettingDownCostsThreeWakeUps PASSED
+
+PowerTest > withoutStepAndAlertsTheAppHardlyWakes PASSED
+
+PowerTest > aLongHolidayHasNoAlarmsAtAll PASSED
+
+PowerTest > fourteenDaysWithExactWakeUps PASSED
+
+PowerTest > switchedOffForTodayNothingIsLeft PASSED
+
+SavedTripTest > otherTripsStayAsTheyAre PASSED
+
+SavedTripTest > theWidgetTellsTheSavedTrip PASSED
+
+SharedCasesTest > liveAnswers PASSED
+
+SharedCasesTest > timetableFiltering PASSED
+
+SharedCasesTest > scheduleOnAndOff PASSED
+
+SharedCasesTest > hiddenTrains PASSED
+
+SharedCasesTest > alertsOfEveryPlan PASSED
+
+StoreTest > refusesStrangeNames PASSED
+
+StoreTest > theFilesOfVersionOneStillRing PASSED
+
+StoreTest > manyWritersNeverMixTheirTexts PASSED
+
+StoreTest > aBadPlanNeverWipesTheMorning PASSED
+
+StoreTest > withoutAnyPlanTheUsualTrainsRing PASSED
+
+StoreTest > readsTheWeek PASSED
+
+StoreTest > keepsWhatItWasGiven PASSED
+
+TapsTest > theShapeIsTheOneOfTheWebPart PASSED
+
+TapsTest > manyThreadsLoseNothing PASSED
+
+TapsTest > patternsCanBeToldApart PASSED
+
+TapsTest > oldAndBrokenThingsGo PASSED
+
+TapsTest > aPlanFromBeforeTheUpdateSoundsAsBefore PASSED
+
+TapsTest > howEachAlertCalls PASSED
+
+TapsTest > aTapWhileThePageReadsStays PASSED
+
+TapsTest > twoFastTapsAreOneAnswer PASSED
+
+TapsTest > anAlertSurvivesTheAlarmThatEndsTheRinging PASSED
+
+TimetableTest > keepsOnlyUsefulTrains PASSED
+
+TimetableTest > theShippedTimetableIsUsable PASSED
+
+TimetableTest > findsHisTrainAlsoWithANewNumber PASSED
+
+TimetableTest > refusesFilesThatLookWrong PASSED
+
+TimetableTest > aNewerShippedTimetableReplacesAnOldOne PASSED
+
+TimetableTest > syncLogKeepsTheNewestChangesFirst PASSED
+
+TimetableTest > saysWhatChangedForHim PASSED
+
+TimetableTest > seedHoldsHisUsualTrains PASSED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_8-1798131306765.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/GoLocal/GoLocal/android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 46s
+24 actionable tasks: 16 executed, 8 from cache

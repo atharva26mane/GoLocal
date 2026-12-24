@@ -1,0 +1,196 @@
+Activity Resolver Table:
+  Non-Data Actions:
+      android.intent.action.MAIN:
+        d1ad9bb com.badshah.golocal/.MainActivity filter 467ded8
+          Action: "android.intent.action.MAIN"
+          Category: "android.intent.category.LAUNCHER"
+
+Receiver Resolver Table:
+  Non-Data Actions:
+      android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED:
+        92fe231 com.badshah.golocal/.SystemReceiver filter 3346d16
+          Action: "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.MY_PACKAGE_REPLACED"
+      androidx.profileinstaller.action.SAVE_PROFILE:
+        cacc533 com.badshah.golocal/androidx.profileinstaller.ProfileInstallReceiver filter 7e408ee
+          Action: "androidx.profileinstaller.action.SAVE_PROFILE"
+      android.intent.action.LOCKED_BOOT_COMPLETED:
+        b935697 com.badshah.golocal/.LockedReceiver filter 1e81084
+          Action: "android.intent.action.LOCKED_BOOT_COMPLETED"
+      androidx.profileinstaller.action.INSTALL_PROFILE:
+        cacc533 com.badshah.golocal/androidx.profileinstaller.ProfileInstallReceiver filter 217b0f0
+          Action: "androidx.profileinstaller.action.INSTALL_PROFILE"
+      android.intent.action.TIMEZONE_CHANGED:
+        92fe231 com.badshah.golocal/.SystemReceiver filter 3346d16
+          Action: "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.MY_PACKAGE_REPLACED"
+      androidx.profileinstaller.action.SKIP_FILE:
+        cacc533 com.badshah.golocal/androidx.profileinstaller.ProfileInstallReceiver filter 59fa669
+          Action: "androidx.profileinstaller.action.SKIP_FILE"
+      androidx.profileinstaller.action.BENCHMARK_OPERATION:
+        cacc533 com.badshah.golocal/androidx.profileinstaller.ProfileInstallReceiver filter ce4818f
+          Action: "androidx.profileinstaller.action.BENCHMARK_OPERATION"
+      android.intent.action.BOOT_COMPLETED:
+        92fe231 com.badshah.golocal/.SystemReceiver filter 3346d16
+          Action: "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.MY_PACKAGE_REPLACED"
+      android.appwidget.action.APPWIDGET_UPDATE:
+        eef706d com.badshah.golocal/.SwitchWidget filter 18244a2
+          Action: "android.appwidget.action.APPWIDGET_UPDATE"
+      android.intent.action.MY_PACKAGE_REPLACED:
+        92fe231 com.badshah.golocal/.SystemReceiver filter 3346d16
+          Action: "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.MY_PACKAGE_REPLACED"
+
+Domain verification status:
+
+Permissions:
+  Permission [com.badshah.golocal.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION] (91b085e):
+    sourcePackage=com.badshah.golocal
+    uid=10192 gids=[] type=0 prot=signature
+    perm=PermissionInfo{bea1be0 com.badshah.golocal.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION}
+    flags=0x0
+
+Registered ContentProviders:
+  com.badshah.golocal/androidx.startup.InitializationProvider:
+    Provider{66c4e99 com.badshah.golocal/androidx.startup.InitializationProvider}
+
+ContentProvider Authorities:
+  [com.badshah.golocal.androidx-startup]:
+    Provider{66c4e99 com.badshah.golocal/androidx.startup.InitializationProvider}
+      applicationInfo=ApplicationInfo{3c3643f com.badshah.golocal}
+
+Key Set Manager:
+  [com.badshah.golocal]
+      Signing KeySets: 56
+
+Packages:
+  Package [com.badshah.golocal] (c625d3f):
+    appId=10192
+    pkg=Package{c05160c com.badshah.golocal}
+    codePath=/data/app/~~ilau-buQSt8Mu3DQFx476Q==/com.badshah.golocal-68FWmqPOeAp2D7fPzoReeQ==
+    resourcePath=/data/app/~~ilau-buQSt8Mu3DQFx476Q==/com.badshah.golocal-68FWmqPOeAp2D7fPzoReeQ==
+    legacyNativeLibraryDir=/data/app/~~ilau-buQSt8Mu3DQFx476Q==/com.badshah.golocal-68FWmqPOeAp2D7fPzoReeQ==/lib
+    extractNativeLibs=false
+    primaryCpuAbi=null
+    secondaryCpuAbi=null
+    cpuAbiOverride=null
+    versionCode=14 minSdk=31 targetSdk=35
+    minExtensionVersions=[]
+    versionName=2.1.14
+    usesNonSdkApi=false
+    splits=[base]
+    apkSigningVersion=2
+    flags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+    privateFlags=[ PRIVATE_FLAG_ACTIVITIES_RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION ALLOW_AUDIO_PLAYBACK_CAPTURE PARTIALLY_DIRECT_BOOT_AWARE PRIVATE_FLAG_ALLOW_NATIVE_HEAP_POINTER_TAGGING ]
+    forceQueryable=false
+    dataDir=/data/user/0/com.badshah.golocal
+    supportsScreens=[small, medium, large, xlarge, resizeable, anyDensity]
+    timeStamp=2026-12-24 22:31:45
+    lastUpdateTime=2026-12-24 22:31:45
+    installerPackageName=com.badshah.golocal
+    installerPackageUid=10192
+    initiatingPackageName=com.badshah.golocal
+    originatingPackageName=null
+    packageSource=0
+    appMetadataFilePath=null
+    signatures=PackageSignatures{1887948 version:2, signatures:[908b34bc], past signatures:[]}
+    installPermissionsFixed=true
+    pkgFlags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+    privatePkgFlags=[ PRIVATE_FLAG_ACTIVITIES_RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION ALLOW_AUDIO_PLAYBACK_CAPTURE PARTIALLY_DIRECT_BOOT_AWARE PRIVATE_FLAG_ALLOW_NATIVE_HEAP_POINTER_TAGGING ]
+    apexModuleName=null
+    declared permissions:
+      com.badshah.golocal.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: prot=signature
+    requested permissions:
+      android.permission.INTERNET
+      android.permission.ACCESS_NETWORK_STATE
+      android.permission.POST_NOTIFICATIONS
+      android.permission.VIBRATE
+      android.permission.WAKE_LOCK
+      android.permission.RECEIVE_BOOT_COMPLETED
+      android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+      android.permission.USE_EXACT_ALARM
+      android.permission.ACCESS_COARSE_LOCATION
+      android.permission.ACCESS_FINE_LOCATION
+      android.permission.ACCESS_BACKGROUND_LOCATION
+      android.permission.POST_PROMOTED_NOTIFICATIONS
+      android.permission.REQUEST_INSTALL_PACKAGES
+      android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION
+      com.badshah.golocal.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+    install permissions:
+      com.badshah.golocal.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: granted=true
+      android.permission.RECEIVE_BOOT_COMPLETED: granted=true
+      android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS: granted=true
+      android.permission.INTERNET: granted=true
+      android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION: granted=true
+      android.permission.USE_EXACT_ALARM: granted=true
+      android.permission.ACCESS_NETWORK_STATE: granted=true
+      android.permission.VIBRATE: granted=true
+      android.permission.REQUEST_INSTALL_PACKAGES: granted=false
+      android.permission.WAKE_LOCK: granted=true
+    User 0: ceDataInode=319807 installed=true hidden=false suspended=false distractionFlags=0 stopped=false notLaunched=false enabled=0 instant=false virtual=false
+      installReason=0
+      firstInstallTime=2026-12-24 22:28:15
+      uninstallReason=0
+      overlay paths:
+        /product/overlay/EmulationPixel6/EmulationPixel6Overlay.apk
+        /product/overlay/NavigationBarModeGestural/NavigationBarModeGesturalOverlay.apk
+      legacy overlay paths:
+        /product/overlay/EmulationPixel6/EmulationPixel6Overlay.apk
+        /product/overlay/NavigationBarModeGestural/NavigationBarModeGesturalOverlay.apk
+      lastDisabledCaller: com.badshah.golocal
+      gids=[3003]
+      runtime permissions:
+        android.permission.POST_NOTIFICATIONS: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]
+        android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]
+        android.permission.ACCESS_COARSE_LOCATION: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]
+        android.permission.ACCESS_BACKGROUND_LOCATION: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED|RESTRICTION_INSTALLER_EXEMPT]
+
+Queries:
+  system apps queryable: false
+  queries via forceQueryable:
+  queries via package name:
+    com.badshah.golocal:
+      com.badshah.golocal.test
+    com.badshah.golocal.test:
+      com.badshah.golocal
+  queries via component:
+    com.google.android.settings.intelligence:
+      com.badshah.golocal
+  queryable via interaction:
+    User 0:
+      [com.android.localtransport,com.android.emulator.multidisplay,com.android.keychain,android,com.android.providers.settings,com.android.wallpaperbackup,com.android.location.fused,com.android.settings,com.android.server.telecom,com.android.dynsystem,com.android.inputdevices]:
+        com.badshah.golocal
+      com.google.android.as:
+        com.badshah.golocal
+      [com.google.android.gsf,com.google.android.gms]:
+        com.badshah.golocal
+      com.google.android.webview:
+        com.badshah.golocal
+      com.google.android.inputmethod.latin:
+        com.badshah.golocal
+      com.android.systemui:
+        com.badshah.golocal
+      com.google.android.apps.nexuslauncher:
+        com.badshah.golocal
+      com.badshah.golocal:
+        com.google.android.webview
+  queryable via uses-library:
+
+Dexopt state:
+  [com.badshah.golocal]
+    path: /data/app/~~ilau-buQSt8Mu3DQFx476Q==/com.badshah.golocal-68FWmqPOeAp2D7fPzoReeQ==/base.apk
+      x86_64: [status=run-from-apk] [reason=unknown] [primary-abi]
+        [location is error]
+
+Compiler stats:
+  [com.badshah.golocal]
+    (No recorded stats)

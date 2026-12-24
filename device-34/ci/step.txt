@@ -1,0 +1,13 @@
+    NotificationRecord(0x00179fdf: pkg=com.badshah.golocal user=UserHandle{0} id=50 tag=null importance=2 key=0|com.badshah.golocal|50|null|10192: Notification(channel=step shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0xa color=0xffff7a1a category=navigation actions=2 vis=PUBLIC))
+      opPkg=com.badshah.golocal
+      icon=Icon(typ=RESOURCE pkg=com.badshah.golocal id=0x7f040008)
+      key=0|com.badshah.golocal|50|null|10192
+      groupKey=0|com.badshah.golocal|50|null|10192
+            contentIntent=PendingIntent{23f342c: PendingIntentRecord{a790f7d com.badshah.golocal startActivity (allowlist: 3bd7201:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+                [0] "I got on" -> PendingIntent{cd6cef5: PendingIntentRecord{ff1de72 com.badshah.golocal broadcastIntent (allowlist: 3bd7201:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+                [1] "Missed it" -> PendingIntent{102f48a: PendingIntentRecord{6c781d4 com.badshah.golocal startActivity (allowlist: 3bd7201:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+                android.appInfo=ApplicationInfo (ApplicationInfo{1805afb com.badshah.golocal})
+                android.requestPromotedOngoing=Boolean (true)
+                android.shortCriticalText=String (10:38)
+      AppSettings: com.badshah.golocal (10192) importance=DEFAULT userSet=false
+      key='com.badshah.golocal',

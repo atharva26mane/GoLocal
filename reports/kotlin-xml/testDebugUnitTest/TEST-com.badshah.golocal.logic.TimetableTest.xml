@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.badshah.golocal.logic.TimetableTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-24T16:55:48.071Z" hostname="runnervmdxvd2" time="0.046">
+  <properties/>
+  <testcase name="keepsOnlyUsefulTrains" classname="com.badshah.golocal.logic.TimetableTest" time="0.011"/>
+  <testcase name="theShippedTimetableIsUsable" classname="com.badshah.golocal.logic.TimetableTest" time="0.01"/>
+  <testcase name="findsHisTrainAlsoWithANewNumber" classname="com.badshah.golocal.logic.TimetableTest" time="0.0"/>
+  <testcase name="refusesFilesThatLookWrong" classname="com.badshah.golocal.logic.TimetableTest" time="0.016"/>
+  <testcase name="aNewerShippedTimetableReplacesAnOldOne" classname="com.badshah.golocal.logic.TimetableTest" time="0.001"/>
+  <testcase name="syncLogKeepsTheNewestChangesFirst" classname="com.badshah.golocal.logic.TimetableTest" time="0.001"/>
+  <testcase name="saysWhatChangedForHim" classname="com.badshah.golocal.logic.TimetableTest" time="0.001"/>
+  <testcase name="seedHoldsHisUsualTrains" classname="com.badshah.golocal.logic.TimetableTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

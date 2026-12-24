@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.badshah.golocal.logic.TapsTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-24T16:55:47.980Z" hostname="runnervmdxvd2" time="0.09">
+  <properties/>
+  <testcase name="theShapeIsTheOneOfTheWebPart" classname="com.badshah.golocal.logic.TapsTest" time="0.003"/>
+  <testcase name="manyThreadsLoseNothing" classname="com.badshah.golocal.logic.TapsTest" time="0.038"/>
+  <testcase name="patternsCanBeToldApart" classname="com.badshah.golocal.logic.TapsTest" time="0.001"/>
+  <testcase name="oldAndBrokenThingsGo" classname="com.badshah.golocal.logic.TapsTest" time="0.039"/>
+  <testcase name="aPlanFromBeforeTheUpdateSoundsAsBefore" classname="com.badshah.golocal.logic.TapsTest" time="0.001"/>
+  <testcase name="howEachAlertCalls" classname="com.badshah.golocal.logic.TapsTest" time="0.001"/>
+  <testcase name="aTapWhileThePageReadsStays" classname="com.badshah.golocal.logic.TapsTest" time="0.004"/>
+  <testcase name="twoFastTapsAreOneAnswer" classname="com.badshah.golocal.logic.TapsTest" time="0.002"/>
+  <testcase name="anAlertSurvivesTheAlarmThatEndsTheRinging" classname="com.badshah.golocal.logic.TapsTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,36 @@
++ bash -c tests
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+OK      a1_opensAndShowsThePage
+OK      a2_bridgeKeepsAndGuards
+OK      a3_backLeadsToTheMainScreen
+OK      a4_updatesTheTimetableFromTheRealSite
+OK      a5_liveAnswersForRandomTrains
+OK      a6_newsOfTheRealSite
+OK      a7_aFreedPageComesBack
+OK      b1_leaveAlertWithButtons
+OK      b2_buttonsOfTheLeaveAlert
+OK      b3_lateAlerts
+OK      b4_noSignAndTheLine
+OK      b51_aStoppedTripIsSilent
+FAILED  b5_lockScreenStep
+        java.lang.AssertionError: Waited too long for: on the platform. Notifications: [LEAVE for the 7:23 / To Panvel, platform 1. On time]
+        	at com.badshah.golocal.PhoneTest.waitFor(PhoneTest.kt:965)
+        	at com.badshah.golocal.PhoneTest.waitFor$default(PhoneTest.kt:960)
+        	at com.badshah.golocal.PhoneTest.b5_lockScreenStep(PhoneTest.kt:528)
+OK      b6_didYouMissIt
+OK      b7_reminder
+OK      b8_readTheBoard
+OK      b91_bagAndChange
+OK      b9_getDown
+OK      c1_realReceiversAndRestart
+OK      c2_daysOffHaveNoAlarms
+OK      c3_updateFromVersionOne
+OK      d1_backupThereAndBack
+OK      d2_updateFile
+OK      e1_widgetSwitch
+OK      e2_widgetLooks
+OK      e3_widgetDuringATrip
+26 tests, 1 failed, 0 skipped

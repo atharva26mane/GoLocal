@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.badshah.golocal.logic.EngineTest" tests="27" skipped="0" failures="0" errors="0" timestamp="2026-12-24T16:55:45.804Z" hostname="runnervmdxvd2" time="0.08">
+  <properties/>
+  <testcase name="asksOnlyWhatHelps" classname="com.badshah.golocal.logic.EngineTest" time="0.002"/>
+  <testcase name="aTrainThatDoesNotRunTodayIsNotPromised" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <testcase name="aLostChangeLeavesNoWrongStep" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <testcase name="lastCall" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <testcase name="lateWordsAreExact" classname="com.badshah.golocal.logic.EngineTest" time="0.004"/>
+  <testcase name="theRhythmOfTheLooks" classname="com.badshah.golocal.logic.EngineTest" time="0.008"/>
+  <testcase name="aLateSecondTrainStillWaits" classname="com.badshah.golocal.logic.EngineTest" time="0.0"/>
+  <testcase name="leaveAlertSkipsDaysOff" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <testcase name="didYouMissIt" classname="com.badshah.golocal.logic.EngineTest" time="0.003"/>
+  <testcase name="extraSentences" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <testcase name="leaveOfficeBy" classname="com.badshah.golocal.logic.EngineTest" time="0.003"/>
+  <testcase name="speaksAgainOnlyWhenItGetsWorse" classname="com.badshah.golocal.logic.EngineTest" time="0.003"/>
+  <testcase name="theNextAlertIsReadyForALockedPhone" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <testcase name="aStoppedTripIsForgotten" classname="com.badshah.golocal.logic.EngineTest" time="0.007"/>
+  <testcase name="theDayHasItsOwnPlan" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <testcase name="noSignOfHisTrain" classname="com.badshah.golocal.logic.EngineTest" time="0.004"/>
+  <testcase name="theStepsOfAMorning" classname="com.badshah.golocal.logic.EngineTest" time="0.002"/>
+  <testcase name="lookingAtTheAppPausesTheClosedOne" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <testcase name="swipedAwayStaysAway" classname="com.badshah.golocal.logic.EngineTest" time="0.005"/>
+  <testcase name="theStepsOfAnEvening" classname="com.badshah.golocal.logic.EngineTest" time="0.002"/>
+  <testcase name="leaveAlertRingsAtTenPastSeven" classname="com.badshah.golocal.logic.EngineTest" time="0.002"/>
+  <testcase name="placesOnTheWay" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <testcase name="aNewVersionWaitsUntilNoTripIsNear" classname="com.badshah.golocal.logic.EngineTest" time="0.0"/>
+  <testcase name="theStateSurvivesItsFile" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <testcase name="leaveAlertFollowsTheStoredTimetable" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <testcase name="aBadLineIsToldBeforeHeLeaves" classname="com.badshah.golocal.logic.EngineTest" time="0.008"/>
+  <testcase name="aSiteThatSaysNoIsLeftAlone" classname="com.badshah.golocal.logic.EngineTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

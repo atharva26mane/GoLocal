@@ -1,0 +1,3 @@
++ node --experimental-strip-types tools/fetch-timetable.mjs
+Timetable updated: 536 trains.
+Usual plan: 7:23 KLMG (98029), 7:43 PNVL (99018), office 8:41.

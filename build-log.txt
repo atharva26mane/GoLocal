@@ -1,0 +1,736 @@
+
+===== android-sdk =====
++ /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager platforms;android-35 build-tools;34.0.0 platform-tools
+Loading package information...                                                  Loading local repository...                                                     [                                       ] 3% Loading local repository...        [                                       ] 3% Fetch remote repository...         [=                                      ] 3% Fetch remote repository...         [=                                      ] 4% Fetch remote repository...         [=                                      ] 5% Fetch remote repository...         [==                                     ] 5% Fetch remote repository...         [==                                     ] 6% Fetch remote repository...         [==                                     ] 7% Fetch remote repository...         [==                                     ] 7% Computing updates...               [===                                    ] 8% Computing updates...               [===                                    ] 10% Computing updates...              [=======================================] 100% Computing updates...             
+
+
+===== apk =====
++ gradle -p android --stacktrace assembleRelease assembleDebug assembleDebugAndroidTest
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:mergeReleaseNativeLibs NO-SOURCE
+> Task :app:stripReleaseDebugSymbols NO-SOURCE
+> Task :app:extractReleaseNativeSymbolTables NO-SOURCE
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateReleaseBuildConfig
+> Task :app:checkReleaseAarMetadata
+> Task :app:generateReleaseResValues FROM-CACHE
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources FROM-CACHE
+> Task :app:mergeReleaseResources FROM-CACHE
+> Task :app:packageReleaseResources FROM-CACHE
+> Task :app:parseReleaseLocalResources FROM-CACHE
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease FROM-CACHE
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:javaPreCompileRelease FROM-CACHE
+> Task :app:desugarReleaseFileDependencies FROM-CACHE
+> Task :app:mergeReleaseStartupProfile
+> Task :app:mergeExtDexRelease FROM-CACHE
+> Task :app:mergeReleaseShaders
+> Task :app:mergeReleaseArtProfile
+> Task :app:processReleaseManifestForPackage
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:checkWeb
+> Task :app:copySeedRelease
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:processReleaseResources
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:collectReleaseDependencies
+> Task :app:compressReleaseAssets
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:copySeedDebug
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:optimizeReleaseResources
+> Task :app:desugarDebugFileDependencies FROM-CACHE
+> Task :app:compressDebugAssets
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics FROM-CACHE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:checkDebugDuplicateClasses
+> Task :app:mergeDebugJniLibFolders
+> Task :app:mergeExtDexDebug FROM-CACHE
+> Task :app:mergeLibDexDebug FROM-CACHE
+> Task :app:mergeDebugNativeLibs NO-SOURCE
+> Task :app:stripDebugDebugSymbols NO-SOURCE
+> Task :app:mergeDebugJavaResource
+> Task :app:mergeProjectDexDebug
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:bundleDebugClassesToCompileJar UP-TO-DATE
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:processDebugAndroidTestManifest
+> Task :app:generateDebugAndroidTestBuildConfig FROM-CACHE
+> Task :app:generateDebugAndroidTestResValues FROM-CACHE
+> Task :app:checkDebugAndroidTestAarMetadata
+> Task :app:mapDebugAndroidTestSourceSetPaths
+> Task :app:generateDebugAndroidTestResources FROM-CACHE
+> Task :app:mergeDebugAndroidTestResources FROM-CACHE
+> Task :app:processDebugAndroidTestResources FROM-CACHE
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+> Task :app:javaPreCompileDebugAndroidTest FROM-CACHE
+> Task :app:mergeDebugAndroidTestShaders
+> Task :app:compileDebugAndroidTestShaders NO-SOURCE
+> Task :app:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :app:mergeDebugAndroidTestAssets
+> Task :app:compressDebugAndroidTestAssets FROM-CACHE
+> Task :app:desugarDebugAndroidTestFileDependencies FROM-CACHE
+> Task :app:checkDebugAndroidTestDuplicateClasses
+> Task :app:mergeDebugAndroidTestJniLibFolders
+> Task :app:mergeExtDexDebugAndroidTest FROM-CACHE
+> Task :app:mergeLibDexDebugAndroidTest FROM-CACHE
+> Task :app:mergeDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebugAndroidTest
+> Task :app:writeDebugAndroidTestSigningConfigVersions
+> Task :app:compileReleaseKotlin
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:compileDebugAndroidTestKotlin
+> Task :app:dexBuilderRelease
+> Task :app:mergeReleaseGlobalSynthetics FROM-CACHE
+> Task :app:processReleaseJavaRes
+> Task :app:mergeReleaseJavaResource
+> Task :app:compileDebugAndroidTestJavaWithJavac
+> Task :app:dexBuilderDebugAndroidTest
+> Task :app:mergeDebugAndroidTestGlobalSynthetics FROM-CACHE
+> Task :app:processDebugAndroidTestJavaRes
+> Task :app:mergeDebugAndroidTestJavaResource
+> Task :app:mergeProjectDexDebugAndroidTest
+> Task :app:packageDebugAndroidTest
+> Task :app:createDebugAndroidTestApkListingFileRedirect
+> Task :app:assembleDebugAndroidTest
+> Task :app:mergeDexRelease
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_9-1798131349589.json
+
+BUILD SUCCESSFUL in 22s
+109 actionable tasks: 65 executed, 25 from cache, 19 up-to-date
+
+===== core-tests =====
++ npm --prefix web test
+
+> golocal-web@1.0.0 test
+> vitest run
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/home/runner/work/GoLocal/GoLocal/web[39m
+
+ [32m✓[39m src/core/news.test.ts [2m([22m[2m104 tests[22m[2m)[22m[32m 204[2mms[22m[39m
+ [32m✓[39m src/core/session.test.ts [2m([22m[2m66 tests[22m[2m)[22m[32m 189[2mms[22m[39m
+ [32m✓[39m src/core/plan.test.ts [2m([22m[2m72 tests[22m[2m)[22m[32m 284[2mms[22m[39m
+ [32m✓[39m src/core/v2.test.ts [2m([22m[2m43 tests[22m[2m)[22m[33m 768[2mms[22m[39m
+   [32m✓[39m trains on a public holiday [2m(18)[22m
+     [33m[2m✓[22m[39m the whole planner knows it: no train on Christmas that does not run[33m 501[2mms[22m[39m
+ [32m✓[39m src/core/shared.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 421[2mms[22m[39m
+   [33m[2m✓[22m[39m both languages say the same: the shared cases are up to date[33m 418[2mms[22m[39m
+ [32m✓[39m src/core/watch.test.ts [2m([22m[2m17 tests[22m[2m)[22m[33m 1253[2mms[22m[39m
+ [32m✓[39m src/core/delays.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 61[2mms[22m[39m
+ [32m✓[39m src/state/answers.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 3813[2mms[22m[39m
+   [32m✓[39m taps on the screens [2m(5)[22m
+     [33m[2m✓[22m[39m an AC train goes away for good, and he gets another one at once[33m 445[2mms[22m[39m
+   [32m✓[39m taps while the app was closed [2m(5)[22m
+     [33m[2m✓[22m[39m the app is opened long after the trip: the record has his answers[33m 381[2mms[22m[39m
+     [33m[2m✓[22m[39m could not get down, told on the notification[33m 376[2mms[22m[39m
+   [32m✓[39m no net on the way [2m(3)[22m
+     [33m[2m✓[22m[39m the late time stays, also when the app was closed and opened again without net[33m 433[2mms[22m[39m
+ [32m✓[39m src/core/ways.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 600[2mms[22m[39m
+   [33m[2m✓[22m[39m always 5 minutes or more to change, at any minute, and no way twice[33m 438[2mms[22m[39m
+ [32m✓[39m src/core/now.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 96[2mms[22m[39m
+ [32m✓[39m src/core/places.test.ts [2m([22m[2m30 tests[22m[2m)[22m[32m 55[2mms[22m[39m
+ [32m✓[39m src/core/stuck.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 191[2mms[22m[39m
+ [32m✓[39m src/core/board.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 149[2mms[22m[39m
+ [32m✓[39m src/core/signs.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 67[2mms[22m[39m
+ [32m✓[39m src/core/live.test.ts [2m([22m[2m27 tests[22m[2m)[22m[32m 61[2mms[22m[39m
+ [32m✓[39m src/core/timetable.test.ts [2m([22m[2m32 tests[22m[2m)[22m[33m 332[2mms[22m[39m
+ [32m✓[39m src/core/quicker.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 440[2mms[22m[39m
+   [32m✓[39m go quicker [2m(3)[22m
+     [33m[2m✓[22m[39m makes it the plan, keeps the bag, and leads him back when that train is lost[33m 360[2mms[22m[39m
+ [32m✓[39m src/core/tools.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 793[2mms[22m[39m
+   [33m[2m✓[22m[39m plain Node can run the core and both scripts[33m 573[2mms[22m[39m
+ [32m✓[39m src/core/health.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m src/core/properties.test.ts [2m([22m[2m19 tests[22m[2m)[22m[33m 17966[2mms[22m[39m
+   [32m✓[39m hand-collected [2m(3)[22m
+     [33m[2m✓[22m[39m every morning option is a real one[33m 499[2mms[22m[39m
+   [32m✓[39m full runs [2m(3)[22m
+     [33m[2m✓[22m[39m every morning option is a real one[33m 1213[2mms[22m[39m
+     [33m[2m✓[22m[39m late trains never give a change that does not hold[33m 530[2mms[22m[39m
+   [32m✓[39m with AC trains [2m(3)[22m
+     [33m[2m✓[22m[39m every morning option is a real one[33m 834[2mms[22m[39m
+     [33m[2m✓[22m[39m late trains never give a change that does not hold[33m 356[2mms[22m[39m
+   [32m✓[39m inside the app [2m(3)[22m
+     [33m[2m✓[22m[39m every morning option is a real one[33m 999[2mms[22m[39m
+     [33m[2m✓[22m[39m every evening option is a real one[33m 732[2mms[22m[39m
+     [33m[2m✓[22m[39m late trains never give a change that does not hold[33m 509[2mms[22m[39m
+   [32m✓[39m minute by minute [2m(7)[22m
+     [33m[2m✓[22m[39m every option he can choose, in the morning and in the evening[33m 3461[2mms[22m[39m
+     [33m[2m✓[22m[39m "Missed it" at any minute, again and again, never fails and never offers a missed train[33m 7280[2mms[22m[39m
+ [32m✓[39m src/core/pattern.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 40[2mms[22m[39m
+ [32m✓[39m src/core/live-real.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/core/aboard.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 15800[2mms[22m[39m
+   [32m✓[39m which train is he in [2m(6)[22m
+     [33m[2m✓[22m[39m any station at any time: sane answers for both ways[33m 15714[2mms[22m[39m
+ [32m✓[39m src/state/day.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 49812[2mms[22m[39m
+   [32m✓[39m days at random [2m(5)[22m
+     [33m[2m✓[22m[39m full runs[33m 18684[2mms[22m[39m
+     [33m[2m✓[22m[39m with AC trains[33m 18060[2mms[22m[39m
+     [33m[2m✓[22m[39m inside the app[33m 13065[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m24 passed[39m[22m[90m (24)[39m
+[2m      Tests [22m [1m[32m569 passed[39m[22m[90m (569)[39m
+[2m   Start at [22m 16:53:51
+[2m   Duration [22m 50.57s[2m (tests 95%, import 3%, transform 2%)[22m
+
+
+===== emulator-34-real-alarm =====
++ bash -c real_alarm
+Starting: Intent { cmp=com.badshah.golocal/.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: com.badshah.golocal/.MainActivity
+TotalTime: 1579
+WaitTime: 1581
+Complete
+Alarms: {"leave":"2026-12-25T07:10","check":"2026-12-25T07:05","day":"2026-12-25T06:02","reminder":null,"widget":null}, time zone Asia/Kolkata
+Fri Dec 25 07:09:00 IST 2026
+Fri Dec 25 07:10:30 IST 2026
+Wake-ups: [{"at":1798162800011,"why":"leave","net":0,"ms":148},{"at":1798162742144,"why":"check","net":5,"ms":791},{"at":1798162740537,"why":"day","net":2,"ms":1602},{"at":1798131706069,"why":"boot","net":0,"ms":1006}]
+The alarm rang with the app closed
+The current step is on the lock screen
+
+===== emulator-34-self-update =====
++ bash -c self_update
+Starting: Intent { cmp=com.badshah.golocal/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.badshah.golocal/.MainActivity
+TotalTime: 2204
+WaitTime: 2207
+Complete
+before:     lastUpdateTime=2026-12-24 22:28:15
+after:      lastUpdateTime=2026-12-24 22:31:45
+    installerPackageName=com.badshah.golocal
+    initiatingPackageName=com.badshah.golocal
+Installed without a question, data and alarms are there
+
+===== emulator-34-tests =====
++ bash -c tests
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+OK      a1_opensAndShowsThePage
+OK      a2_bridgeKeepsAndGuards
+OK      a3_backLeadsToTheMainScreen
+OK      a4_updatesTheTimetableFromTheRealSite
+OK      a5_liveAnswersForRandomTrains
+OK      a6_newsOfTheRealSite
+OK      a7_aFreedPageComesBack
+OK      b1_leaveAlertWithButtons
+OK      b2_buttonsOfTheLeaveAlert
+OK      b3_lateAlerts
+OK      b4_noSignAndTheLine
+OK      b51_aStoppedTripIsSilent
+OK      b5_lockScreenStep
+OK      b6_didYouMissIt
+OK      b7_reminder
+OK      b8_readTheBoard
+OK      b91_bagAndChange
+OK      b9_getDown
+OK      c1_realReceiversAndRestart
+OK      c2_daysOffHaveNoAlarms
+OK      c3_updateFromVersionOne
+OK      d1_backupThereAndBack
+OK      d2_updateFile
+OK      e1_widgetSwitch
+OK      e2_widgetLooks
+OK      e3_widgetDuringATrip
+26 tests, 0 failed, 0 skipped
+
+===== emulator-36-real-alarm =====
++ bash -c real_alarm
+restarting adbd as root
+Starting: Intent { cmp=com.badshah.golocal/.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: com.badshah.golocal/.MainActivity
+TotalTime: 1364
+WaitTime: 1368
+Complete
+Alarms: {"leave":"2026-12-25T07:10","check":"2026-12-25T07:05","day":"2026-12-25T06:02","reminder":null,"widget":null}, time zone Asia/Kolkata
+Fri Dec 25 07:09:00 IST 2026
+Fri Dec 25 07:10:30 IST 2026
+Wake-ups: [{"at":1798162800007,"why":"leave","net":0,"ms":67},{"at":1798162741863,"why":"check","net":5,"ms":347},{"at":1798162740427,"why":"day","net":2,"ms":1433},{"at":1798131662328,"why":"boot","net":0,"ms":479}]
+The alarm rang with the app closed
+The current step is on the lock screen
+
+===== emulator-36-self-update =====
++ bash -c self_update
+Starting: Intent { cmp=com.badshah.golocal/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.badshah.golocal/.MainActivity
+TotalTime: 1529
+WaitTime: 1532
+Complete
+before:     lastUpdateTime=2026-12-24 22:28:14
+after:      lastUpdateTime=2026-12-24 22:31:01
+    installerPackageName=com.badshah.golocal
+    initiatingPackageName=com.badshah.golocal
+Installed without a question, data and alarms are there
+
+===== emulator-36-tests =====
++ bash -c tests
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+OK      a1_opensAndShowsThePage
+OK      a2_bridgeKeepsAndGuards
+OK      a3_backLeadsToTheMainScreen
+OK      a4_updatesTheTimetableFromTheRealSite
+OK      a5_liveAnswersForRandomTrains
+OK      a6_newsOfTheRealSite
+OK      a7_aFreedPageComesBack
+OK      b1_leaveAlertWithButtons
+OK      b2_buttonsOfTheLeaveAlert
+OK      b3_lateAlerts
+OK      b4_noSignAndTheLine
+OK      b51_aStoppedTripIsSilent
+FAILED  b5_lockScreenStep
+        java.lang.AssertionError: Waited too long for: on the platform. Notifications: [LEAVE for the 7:23 / To Panvel, platform 1. On time]
+        	at com.badshah.golocal.PhoneTest.waitFor(PhoneTest.kt:965)
+        	at com.badshah.golocal.PhoneTest.waitFor$default(PhoneTest.kt:960)
+        	at com.badshah.golocal.PhoneTest.b5_lockScreenStep(PhoneTest.kt:528)
+OK      b6_didYouMissIt
+OK      b7_reminder
+OK      b8_readTheBoard
+OK      b91_bagAndChange
+OK      b9_getDown
+OK      c1_realReceiversAndRestart
+OK      c2_daysOffHaveNoAlarms
+OK      c3_updateFromVersionOne
+OK      d1_backupThereAndBack
+OK      d2_updateFile
+OK      e1_widgetSwitch
+OK      e2_widgetLooks
+OK      e3_widgetDuringATrip
+26 tests, 1 failed, 0 skipped
+
+===== fetch-timetable =====
++ node --experimental-strip-types tools/fetch-timetable.mjs
+Timetable updated: 536 trains.
+Usual plan: 7:23 KLMG (98029), 7:43 PNVL (99018), office 8:41.
+
+===== kotlin-tests =====
++ gradle -p android --stacktrace testDebugUnitTest
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:generateDebugResValues FROM-CACHE
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources FROM-CACHE
+> Task :app:mergeDebugResources FROM-CACHE
+> Task :app:packageDebugResources FROM-CACHE
+> Task :app:parseDebugLocalResources FROM-CACHE
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug FROM-CACHE
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:javaPreCompileDebug FROM-CACHE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :app:processDebugManifestForPackage
+> Task :app:processDebugResources
+> Task :app:compileDebugKotlin
+> Task :app:compileDebugJavaWithJavac
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:processDebugJavaRes
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+
+> Task :app:testDebugUnitTest
+
+BoardTest > waitsForALateTrain PASSED
+
+BoardTest > silentWhenThereIsNothingToAsk PASSED
+
+BoardTest > ringsOnceWhenTheTrainComesIn PASSED
+
+ClockTest > widgetWords PASSED
+
+ClockTest > overrideIsReadCarefully PASSED
+
+ClockTest > weekdaysCountFromSunday PASSED
+
+ClockTest > scheduleFollowsTheWeekUnlessChangedForThatDay PASSED
+
+ClockTest > updateDayStartsAtSix PASSED
+
+ClockTest > minutesOfTheDay PASSED
+
+ClockTest > timesLookTheSameInEveryLanguage PASSED
+
+ClockTest > marksAreReadCarefully PASSED
+
+DownTest > theBoardHasTwoAnswers PASSED
+
+DownTest > anAnswerInTheAppEndsTheAlert PASSED
+
+DownTest > theWayAsABar PASSED
+
+DownTest > aReportOfTheOpenAppCountsForTheClosedOne PASSED
+
+DownTest > followsTheDelay PASSED
+
+DownTest > asksOnceHowItWas PASSED
+
+DownTest > withoutInternetTheLastKnownDelayCounts PASSED
+
+DownTest > whatHeSaidInTheAppCountsAsWell PASSED
+
+DownTest > theLinesOfTheWidget PASSED
+
+DownTest > aPlanFromBeforeTheUpdateCallsToo PASSED
+
+DownTest > leavingEarlySilencesTheAlertToLeave PASSED
+
+DownTest > whatHeSaysMovesTheStepOn PASSED
+
+DownTest > couldNotGetDown PASSED
+
+DownTest > aVeryLateTrainStillCalls PASSED
+
+DownTest > tomorrowStartsClean PASSED
+
+DownTest > theWidgetNeverWakesThePhone PASSED
+
+DownTest > everyButtonIsAnAnswer PASSED
+
+DownTest > neverWhenThereIsNothingToCallFor PASSED
+
+DownTest > wordsWithoutATrainOrWithoutSenseChangeNothing PASSED
+
+DownTest > hisOwnMinutesForEachWay PASSED
+
+DownTest > aTrainHeIsInIsNotLookedForAnyMore PASSED
+
+DownTest > callsTwoMinutesBeforeHisStation PASSED
+
+EngineTest > asksOnlyWhatHelps PASSED
+
+EngineTest > aTrainThatDoesNotRunTodayIsNotPromised PASSED
+
+EngineTest > aLostChangeLeavesNoWrongStep PASSED
+
+EngineTest > lastCall PASSED
+
+EngineTest > lateWordsAreExact PASSED
+
+EngineTest > theRhythmOfTheLooks PASSED
+
+EngineTest > aLateSecondTrainStillWaits PASSED
+
+EngineTest > leaveAlertSkipsDaysOff PASSED
+
+EngineTest > didYouMissIt PASSED
+
+EngineTest > extraSentences PASSED
+
+EngineTest > leaveOfficeBy PASSED
+
+EngineTest > speaksAgainOnlyWhenItGetsWorse PASSED
+
+EngineTest > theNextAlertIsReadyForALockedPhone PASSED
+
+EngineTest > aStoppedTripIsForgotten PASSED
+
+EngineTest > theDayHasItsOwnPlan PASSED
+
+EngineTest > noSignOfHisTrain PASSED
+
+EngineTest > theStepsOfAMorning PASSED
+
+EngineTest > lookingAtTheAppPausesTheClosedOne PASSED
+
+EngineTest > swipedAwayStaysAway PASSED
+
+EngineTest > theStepsOfAnEvening PASSED
+
+EngineTest > leaveAlertRingsAtTenPastSeven PASSED
+
+EngineTest > placesOnTheWay PASSED
+
+EngineTest > aNewVersionWaitsUntilNoTripIsNear PASSED
+
+EngineTest > theStateSurvivesItsFile PASSED
+
+EngineTest > leaveAlertFollowsTheStoredTimetable PASSED
+
+EngineTest > aBadLineIsToldBeforeHeLeaves PASSED
+
+EngineTest > aSiteThatSaysNoIsLeftAlone PASSED
+
+HopTest > heStaysInByHimself PASSED
+
+HopTest > theOtherTrainIsLost PASSED
+
+HopTest > theWebPartWritesIt PASSED
+
+HopTest > changeOnTheWay PASSED
+
+HopTest > aNormalChange PASSED
+
+HopTest > theBagRingsFiveMinutesBefore PASSED
+
+JsonTest > quotedTextIsSafeInJavaScript PASSED
+
+JsonTest > writesWhatItReads PASSED
+
+JsonTest > refusesBrokenText PASSED
+
+JsonTest > handsOverItemsAcrossBufferEdges PASSED
+
+JsonTest > readsEveryKindOfValue PASSED
+
+LiveTest > twoBadDaysInARowMeanTrouble PASSED
+
+LiveTest > theWakeLogKeepsSixty PASSED
+
+LiveTest > judgesThePlace PASSED
+
+LiveTest > readsTheStatusOfTheHarbourLine PASSED
+
+LiveTest > onlyHisOwnReleaseIsAccepted PASSED
+
+LiveTest > readsLiveAnswers PASSED
+
+LiveTest > onlyAFreshStatusOfTodayCounts PASSED
+
+LiveTest > placeFilesHoldNoCoordinates PASSED
+
+LiveTest > theThaneLineIsJudgedByItsTrains PASSED
+
+LiveTest > aHugeOrStrangeAnswerDoesNoHarm PASSED
+
+NetTest > readsAnswers PASSED
+
+NetTest > givesUpOnBigAndSlowAnswers PASSED
+
+NetTest > sendsTheEtagBack PASSED
+
+NetTest > onlyTheOneSiteIsAllowed PASSED
+
+NetTest > staysOnTheSite PASSED
+
+PowerTest > theLocationCostsOneMoreWakeUp PASSED
+
+PowerTest > lateTrainsAndABrokenSiteStayWithinLimits PASSED
+
+PowerTest > gettingDownCostsThreeWakeUps PASSED
+
+PowerTest > withoutStepAndAlertsTheAppHardlyWakes PASSED
+
+PowerTest > aLongHolidayHasNoAlarmsAtAll PASSED
+
+PowerTest > fourteenDaysWithExactWakeUps PASSED
+
+PowerTest > switchedOffForTodayNothingIsLeft PASSED
+
+SavedTripTest > otherTripsStayAsTheyAre PASSED
+
+SavedTripTest > theWidgetTellsTheSavedTrip PASSED
+
+SharedCasesTest > liveAnswers PASSED
+
+SharedCasesTest > timetableFiltering PASSED
+
+SharedCasesTest > scheduleOnAndOff PASSED
+
+SharedCasesTest > hiddenTrains PASSED
+
+SharedCasesTest > alertsOfEveryPlan PASSED
+
+StoreTest > refusesStrangeNames PASSED
+
+StoreTest > theFilesOfVersionOneStillRing PASSED
+
+StoreTest > manyWritersNeverMixTheirTexts PASSED
+
+StoreTest > aBadPlanNeverWipesTheMorning PASSED
+
+StoreTest > withoutAnyPlanTheUsualTrainsRing PASSED
+
+StoreTest > readsTheWeek PASSED
+
+StoreTest > keepsWhatItWasGiven PASSED
+
+TapsTest > theShapeIsTheOneOfTheWebPart PASSED
+
+TapsTest > manyThreadsLoseNothing PASSED
+
+TapsTest > patternsCanBeToldApart PASSED
+
+TapsTest > oldAndBrokenThingsGo PASSED
+
+TapsTest > aPlanFromBeforeTheUpdateSoundsAsBefore PASSED
+
+TapsTest > howEachAlertCalls PASSED
+
+TapsTest > aTapWhileThePageReadsStays PASSED
+
+TapsTest > twoFastTapsAreOneAnswer PASSED
+
+TapsTest > anAlertSurvivesTheAlarmThatEndsTheRinging PASSED
+
+TimetableTest > keepsOnlyUsefulTrains PASSED
+
+TimetableTest > theShippedTimetableIsUsable PASSED
+
+TimetableTest > findsHisTrainAlsoWithANewNumber PASSED
+
+TimetableTest > refusesFilesThatLookWrong PASSED
+
+TimetableTest > aNewerShippedTimetableReplacesAnOldOne PASSED
+
+TimetableTest > syncLogKeepsTheNewestChangesFirst PASSED
+
+TimetableTest > saysWhatChangedForHim PASSED
+
+TimetableTest > seedHoldsHisUsualTrains PASSED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_8-1798131306765.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/GoLocal/GoLocal/android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 46s
+24 actionable tasks: 16 executed, 8 from cache
+
+===== live-check =====
++ node --experimental-strip-types tools/live-check.mjs 8
+India time 2026-12-24 10:23 pm, 25 trains of our list are running.
+train          from          to      http  status              late    position
+-------------  ------------  ------  ----  ------------------  ------  ----------------------------
+99063 trans    Thane 9:36    Panvel  200   At KHARGHAR         7 min   Kharghar, stop 12 of 15
+98230 harbour  Panvel 10:07  CSMT    200   At station          9 min   Mansarovar, stop 3 of 25
+98226 harbour  Panvel 9:39   CSMT    200   At station          2 min   Chembur, stop 13 of 25
+99067 trans    Thane 10:15   Panvel  200   Crossed DIGHA GAON  3 min   Digha Gaon, stop 2 of 15
+98222 harbour  Panvel 9:26   CSMT    200   Arriving GTB NAGAR  4 min   Chunabhatti, stop 16 of 25
+98245 harbour  CSMT 10:06    Panvel  200   At SANDHURST        12 min  Sandhurst Road, stop 3 of 25
+98247 harbour  CSMT 10:20    Panvel  200   At station          3 min   CSMT, stop 1 of 25
+99065 trans    Thane 9:52    Panvel  200   Crossed TURBHE      10 min  Turbhe, stop 7 of 15
+8 of 8 trains have a fresh live report.
+
+===== signing-key =====
++ bash tools/ci/signing-key.sh
+Signing with the key from the cache
+
+===== web-build =====
++ npm --prefix web run build
+
+> golocal-web@1.0.0 build
+> tsc --noEmit && vite build
+
+[36mvite v8.4.5 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 125 modules transformed.
+rendering chunks...
+computing gzip size...
+../android/app/src/main/assets/www/index.html                                         0.45 kB │ gzip:   0.30 kB
+../android/app/src/main/assets/www/assets/doto-latin-900-normal-4WJMlB6x.woff2        4.03 kB
+../android/app/src/main/assets/www/assets/doto-latin-900-normal-D1bF_x6I.woff         5.46 kB
+../android/app/src/main/assets/www/assets/door-still-vuS_U7oe.webp                   12.72 kB
+../android/app/src/main/assets/www/assets/street-still-C3QFpk0M.webp                 14.51 kB
+../android/app/src/main/assets/www/assets/dooreve-still-3Wf1roVo.webp                15.40 kB
+../android/app/src/main/assets/www/assets/windowday-still-0mUaSvSk.webp              16.29 kB
+../android/app/src/main/assets/www/assets/crowd-still-Cu3u3xVP.webp                  17.55 kB
+../android/app/src/main/assets/www/assets/standing-still-BzpKum_F.webp               18.16 kB
+../android/app/src/main/assets/www/assets/arriveeve-still-BZyYYbr1.webp              18.22 kB
+../android/app/src/main/assets/www/assets/idleT-still-C01NuzvB.webp                  18.77 kB
+../android/app/src/main/assets/www/assets/arrive-still-BqwWr8gZ.webp                 18.79 kB
+../android/app/src/main/assets/www/assets/idleN-still-Cc3g1xqp.webp                  18.80 kB
+../android/app/src/main/assets/www/assets/idleP-still-C5DsGnHf.webp                  18.87 kB
+../android/app/src/main/assets/www/assets/idleV-still-Cb1-SB0y.webp                  18.88 kB
+../android/app/src/main/assets/www/assets/crowdeve-still-bMWh6Zqt.webp               19.18 kB
+../android/app/src/main/assets/www/assets/idleVe-still-C-JTzReC.webp                 20.57 kB
+../android/app/src/main/assets/www/assets/idlePe-still-DwOJmBCK.webp                 20.61 kB
+../android/app/src/main/assets/www/assets/idleTe-still-DGm41Qcj.webp                 20.70 kB
+../android/app/src/main/assets/www/assets/idleNe-still-DBv0EDZD.webp                 20.82 kB
+../android/app/src/main/assets/www/assets/windownight-still-fkZnVmSw.webp            22.56 kB
+../android/app/src/main/assets/www/assets/archivo-latin-wdth-normal-DY7AcnAa.woff2   90.10 kB
+../android/app/src/main/assets/www/assets/arrive-WH236iIw.webp                      230.81 kB
+../android/app/src/main/assets/www/assets/door-D-K1ef0v.webp                        280.40 kB
+../android/app/src/main/assets/www/assets/arriveeve-DGI3AjMG.webp                   321.02 kB
+../android/app/src/main/assets/www/assets/dooreve-BG_KCeKt.webp                     353.45 kB
+../android/app/src/main/assets/www/assets/windowday-DjRsOp0j.webp                   387.89 kB
+../android/app/src/main/assets/www/assets/standing-RSDixxpR.webp                    420.77 kB
+../android/app/src/main/assets/www/assets/crowd-Cg4L0kSj.webp                       426.99 kB
+../android/app/src/main/assets/www/assets/crowdeve-B07f6yG0.webp                    449.11 kB
+../android/app/src/main/assets/www/assets/street-DRP4LaUN.webp                      515.00 kB
+../android/app/src/main/assets/www/assets/windownight-BFcf2TIf.webp                 525.37 kB
+../android/app/src/main/assets/www/assets/index-Cyj1POqT.css                         62.17 kB │ gzip:  13.88 kB
+../android/app/src/main/assets/www/assets/More-jKY1vvyn.js                           14.63 kB │ gzip:   5.83 kB
+../android/app/src/main/assets/www/assets/index-BSlVmFWC.js                         742.21 kB │ gzip: 198.42 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 322ms[39m
+
+===== web-install =====
++ npm --prefix web ci
+
+added 53 packages, and audited 54 packages in 3s
+
+15 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities

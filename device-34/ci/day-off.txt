@@ -1,0 +1,11 @@
+{"leave":null,"check":null,"day":null,"reminder":null,"widget":null}
+          type=RTC_WAKEUP tag=*walarm*:com.badshah.golocal.alarm.DAY 
+          type=RTC_WAKEUP tag=*walarm*:com.badshah.golocal.alarm.CHECK 
+          type=RTC_WAKEUP tag=*walarm*:com.badshah.golocal.alarm.LEAVE 
+          type=RTC_WAKEUP tag=*walarm*:com.badshah.golocal.alarm.DAY 
+          type=RTC_WAKEUP tag=*walarm*:com.badshah.golocal.alarm.CHECK 
+          type=RTC_WAKEUP tag=*walarm*:com.badshah.golocal.alarm.LEAVE 
+          type=ELAPSED_WAKEUP tag=*walarm*:com.badshah.golocal.alarm.HUSH 
+          type=ELAPSED_WAKEUP tag=*walarm*:com.badshah.golocal.alarm.HUSH 
+          type=ELAPSED_WAKEUP tag=*walarm*:com.badshah.golocal.alarm.HUSH 
+          type=RTC_WAKEUP tag=*walarm*:com.badshah.golocal.alarm.REMIND 

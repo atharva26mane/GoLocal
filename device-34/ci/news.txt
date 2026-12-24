@@ -1,0 +1,3 @@
+HTTP 200, 309010 characters
+LineInfo(harbourUp=6, harbourDown=12, thane=null, stopped=false, at=1798131420000)
+slow true, bad false, words: Harbour line 12 min late

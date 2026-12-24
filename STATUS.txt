@@ -1,0 +1,19 @@
+OK
+build 2.1.14 of commit 5721c5177bae43f0411d046039422bf98824b316, 2026-12-24 22:34 India time
+https://github.com/atharva26mane/GoLocal/actions/runs/51628964490
+
+OK web-install, exit code 0, 4 s
+OK fetch-timetable (may fail), exit code 0, 1 s
+OK live-check (may fail), exit code 0, 8 s
+OK core-tests, exit code 0, 51 s
+OK web-build, exit code 0, 1 s
+OK android-sdk, exit code 0, 1 s
+OK signing-key, exit code 0, 0 s
+OK kotlin-tests, exit code 0, 46 s
+OK apk, exit code 0, 23 s
+OK emulator-34-tests, exit code 0, 199 s
+OK emulator-34-self-update, exit code 0, 26 s
+OK emulator-34-real-alarm, exit code 0, 118 s
+FAILED emulator-36-tests (may fail), exit code 1, 157 s
+OK emulator-36-self-update (may fail), exit code 0, 26 s
+OK emulator-36-real-alarm (may fail), exit code 0, 117 s

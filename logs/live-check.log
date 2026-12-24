@@ -1,0 +1,13 @@
++ node --experimental-strip-types tools/live-check.mjs 8
+India time 2026-12-24 10:23 pm, 25 trains of our list are running.
+train          from          to      http  status              late    position
+-------------  ------------  ------  ----  ------------------  ------  ----------------------------
+99063 trans    Thane 9:36    Panvel  200   At KHARGHAR         7 min   Kharghar, stop 12 of 15
+98230 harbour  Panvel 10:07  CSMT    200   At station          9 min   Mansarovar, stop 3 of 25
+98226 harbour  Panvel 9:39   CSMT    200   At station          2 min   Chembur, stop 13 of 25
+99067 trans    Thane 10:15   Panvel  200   Crossed DIGHA GAON  3 min   Digha Gaon, stop 2 of 15
+98222 harbour  Panvel 9:26   CSMT    200   Arriving GTB NAGAR  4 min   Chunabhatti, stop 16 of 25
+98245 harbour  CSMT 10:06    Panvel  200   At SANDHURST        12 min  Sandhurst Road, stop 3 of 25
+98247 harbour  CSMT 10:20    Panvel  200   At station          3 min   CSMT, stop 1 of 25
+99065 trans    Thane 9:52    Panvel  200   Crossed TURBHE      10 min  Turbhe, stop 7 of 15
+8 of 8 trains have a fresh live report.

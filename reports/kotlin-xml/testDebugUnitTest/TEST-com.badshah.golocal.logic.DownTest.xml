@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.badshah.golocal.logic.DownTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-24T16:55:45.669Z" hostname="runnervmdxvd2" time="0.129">
+  <properties/>
+  <testcase name="theBoardHasTwoAnswers" classname="com.badshah.golocal.logic.DownTest" time="0.018"/>
+  <testcase name="anAnswerInTheAppEndsTheAlert" classname="com.badshah.golocal.logic.DownTest" time="0.001"/>
+  <testcase name="theWayAsABar" classname="com.badshah.golocal.logic.DownTest" time="0.004"/>
+  <testcase name="aReportOfTheOpenAppCountsForTheClosedOne" classname="com.badshah.golocal.logic.DownTest" time="0.001"/>
+  <testcase name="followsTheDelay" classname="com.badshah.golocal.logic.DownTest" time="0.003"/>
+  <testcase name="asksOnceHowItWas" classname="com.badshah.golocal.logic.DownTest" time="0.003"/>
+  <testcase name="withoutInternetTheLastKnownDelayCounts" classname="com.badshah.golocal.logic.DownTest" time="0.002"/>
+  <testcase name="whatHeSaidInTheAppCountsAsWell" classname="com.badshah.golocal.logic.DownTest" time="0.001"/>
+  <testcase name="theLinesOfTheWidget" classname="com.badshah.golocal.logic.DownTest" time="0.001"/>
+  <testcase name="aPlanFromBeforeTheUpdateCallsToo" classname="com.badshah.golocal.logic.DownTest" time="0.004"/>
+  <testcase name="leavingEarlySilencesTheAlertToLeave" classname="com.badshah.golocal.logic.DownTest" time="0.002"/>
+  <testcase name="whatHeSaysMovesTheStepOn" classname="com.badshah.golocal.logic.DownTest" time="0.003"/>
+  <testcase name="couldNotGetDown" classname="com.badshah.golocal.logic.DownTest" time="0.002"/>
+  <testcase name="aVeryLateTrainStillCalls" classname="com.badshah.golocal.logic.DownTest" time="0.0"/>
+  <testcase name="tomorrowStartsClean" classname="com.badshah.golocal.logic.DownTest" time="0.001"/>
+  <testcase name="theWidgetNeverWakesThePhone" classname="com.badshah.golocal.logic.DownTest" time="0.004"/>
+  <testcase name="everyButtonIsAnAnswer" classname="com.badshah.golocal.logic.DownTest" time="0.069"/>
+  <testcase name="neverWhenThereIsNothingToCallFor" classname="com.badshah.golocal.logic.DownTest" time="0.003"/>
+  <testcase name="wordsWithoutATrainOrWithoutSenseChangeNothing" classname="com.badshah.golocal.logic.DownTest" time="0.001"/>
+  <testcase name="hisOwnMinutesForEachWay" classname="com.badshah.golocal.logic.DownTest" time="0.001"/>
+  <testcase name="aTrainHeIsInIsNotLookedForAnyMore" classname="com.badshah.golocal.logic.DownTest" time="0.0"/>
+  <testcase name="callsTwoMinutesBeforeHisStation" classname="com.badshah.golocal.logic.DownTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

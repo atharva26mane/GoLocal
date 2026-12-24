@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.badshah.golocal.logic.StoreTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-24T16:55:47.846Z" hostname="runnervmdxvd2" time="0.13">
+  <properties/>
+  <testcase name="refusesStrangeNames" classname="com.badshah.golocal.logic.StoreTest" time="0.001"/>
+  <testcase name="theFilesOfVersionOneStillRing" classname="com.badshah.golocal.logic.StoreTest" time="0.008"/>
+  <testcase name="manyWritersNeverMixTheirTexts" classname="com.badshah.golocal.logic.StoreTest" time="0.103"/>
+  <testcase name="aBadPlanNeverWipesTheMorning" classname="com.badshah.golocal.logic.StoreTest" time="0.002"/>
+  <testcase name="withoutAnyPlanTheUsualTrainsRing" classname="com.badshah.golocal.logic.StoreTest" time="0.011"/>
+  <testcase name="readsTheWeek" classname="com.badshah.golocal.logic.StoreTest" time="0.002"/>
+  <testcase name="keepsWhatItWasGiven" classname="com.badshah.golocal.logic.StoreTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

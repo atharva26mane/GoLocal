@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.badshah.golocal.logic.SharedCasesTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-24T16:55:47.069Z" hostname="runnervmdxvd2" time="0.775">
+  <properties/>
+  <testcase name="liveAnswers" classname="com.badshah.golocal.logic.SharedCasesTest" time="0.03"/>
+  <testcase name="timetableFiltering" classname="com.badshah.golocal.logic.SharedCasesTest" time="0.054"/>
+  <testcase name="scheduleOnAndOff" classname="com.badshah.golocal.logic.SharedCasesTest" time="0.014"/>
+  <testcase name="hiddenTrains" classname="com.badshah.golocal.logic.SharedCasesTest" time="0.014"/>
+  <testcase name="alertsOfEveryPlan" classname="com.badshah.golocal.logic.SharedCasesTest" time="0.662"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

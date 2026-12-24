@@ -1,0 +1,73 @@
++ npm --prefix web test
+
+> golocal-web@1.0.0 test
+> vitest run
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/home/runner/work/GoLocal/GoLocal/web[39m
+
+ [32m✓[39m src/core/news.test.ts [2m([22m[2m104 tests[22m[2m)[22m[32m 204[2mms[22m[39m
+ [32m✓[39m src/core/session.test.ts [2m([22m[2m66 tests[22m[2m)[22m[32m 189[2mms[22m[39m
+ [32m✓[39m src/core/plan.test.ts [2m([22m[2m72 tests[22m[2m)[22m[32m 284[2mms[22m[39m
+ [32m✓[39m src/core/v2.test.ts [2m([22m[2m43 tests[22m[2m)[22m[33m 768[2mms[22m[39m
+   [32m✓[39m trains on a public holiday [2m(18)[22m
+     [33m[2m✓[22m[39m the whole planner knows it: no train on Christmas that does not run[33m 501[2mms[22m[39m
+ [32m✓[39m src/core/shared.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 421[2mms[22m[39m
+   [33m[2m✓[22m[39m both languages say the same: the shared cases are up to date[33m 418[2mms[22m[39m
+ [32m✓[39m src/core/watch.test.ts [2m([22m[2m17 tests[22m[2m)[22m[33m 1253[2mms[22m[39m
+ [32m✓[39m src/core/delays.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 61[2mms[22m[39m
+ [32m✓[39m src/state/answers.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 3813[2mms[22m[39m
+   [32m✓[39m taps on the screens [2m(5)[22m
+     [33m[2m✓[22m[39m an AC train goes away for good, and he gets another one at once[33m 445[2mms[22m[39m
+   [32m✓[39m taps while the app was closed [2m(5)[22m
+     [33m[2m✓[22m[39m the app is opened long after the trip: the record has his answers[33m 381[2mms[22m[39m
+     [33m[2m✓[22m[39m could not get down, told on the notification[33m 376[2mms[22m[39m
+   [32m✓[39m no net on the way [2m(3)[22m
+     [33m[2m✓[22m[39m the late time stays, also when the app was closed and opened again without net[33m 433[2mms[22m[39m
+ [32m✓[39m src/core/ways.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 600[2mms[22m[39m
+   [33m[2m✓[22m[39m always 5 minutes or more to change, at any minute, and no way twice[33m 438[2mms[22m[39m
+ [32m✓[39m src/core/now.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 96[2mms[22m[39m
+ [32m✓[39m src/core/places.test.ts [2m([22m[2m30 tests[22m[2m)[22m[32m 55[2mms[22m[39m
+ [32m✓[39m src/core/stuck.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 191[2mms[22m[39m
+ [32m✓[39m src/core/board.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 149[2mms[22m[39m
+ [32m✓[39m src/core/signs.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 67[2mms[22m[39m
+ [32m✓[39m src/core/live.test.ts [2m([22m[2m27 tests[22m[2m)[22m[32m 61[2mms[22m[39m
+ [32m✓[39m src/core/timetable.test.ts [2m([22m[2m32 tests[22m[2m)[22m[33m 332[2mms[22m[39m
+ [32m✓[39m src/core/quicker.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 440[2mms[22m[39m
+   [32m✓[39m go quicker [2m(3)[22m
+     [33m[2m✓[22m[39m makes it the plan, keeps the bag, and leads him back when that train is lost[33m 360[2mms[22m[39m
+ [32m✓[39m src/core/tools.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 793[2mms[22m[39m
+   [33m[2m✓[22m[39m plain Node can run the core and both scripts[33m 573[2mms[22m[39m
+ [32m✓[39m src/core/health.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m src/core/properties.test.ts [2m([22m[2m19 tests[22m[2m)[22m[33m 17966[2mms[22m[39m
+   [32m✓[39m hand-collected [2m(3)[22m
+     [33m[2m✓[22m[39m every morning option is a real one[33m 499[2mms[22m[39m
+   [32m✓[39m full runs [2m(3)[22m
+     [33m[2m✓[22m[39m every morning option is a real one[33m 1213[2mms[22m[39m
+     [33m[2m✓[22m[39m late trains never give a change that does not hold[33m 530[2mms[22m[39m
+   [32m✓[39m with AC trains [2m(3)[22m
+     [33m[2m✓[22m[39m every morning option is a real one[33m 834[2mms[22m[39m
+     [33m[2m✓[22m[39m late trains never give a change that does not hold[33m 356[2mms[22m[39m
+   [32m✓[39m inside the app [2m(3)[22m
+     [33m[2m✓[22m[39m every morning option is a real one[33m 999[2mms[22m[39m
+     [33m[2m✓[22m[39m every evening option is a real one[33m 732[2mms[22m[39m
+     [33m[2m✓[22m[39m late trains never give a change that does not hold[33m 509[2mms[22m[39m
+   [32m✓[39m minute by minute [2m(7)[22m
+     [33m[2m✓[22m[39m every option he can choose, in the morning and in the evening[33m 3461[2mms[22m[39m
+     [33m[2m✓[22m[39m "Missed it" at any minute, again and again, never fails and never offers a missed train[33m 7280[2mms[22m[39m
+ [32m✓[39m src/core/pattern.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 40[2mms[22m[39m
+ [32m✓[39m src/core/live-real.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/core/aboard.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 15800[2mms[22m[39m
+   [32m✓[39m which train is he in [2m(6)[22m
+     [33m[2m✓[22m[39m any station at any time: sane answers for both ways[33m 15714[2mms[22m[39m
+ [32m✓[39m src/state/day.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 49812[2mms[22m[39m
+   [32m✓[39m days at random [2m(5)[22m
+     [33m[2m✓[22m[39m full runs[33m 18684[2mms[22m[39m
+     [33m[2m✓[22m[39m with AC trains[33m 18060[2mms[22m[39m
+     [33m[2m✓[22m[39m inside the app[33m 13065[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m24 passed[39m[22m[90m (24)[39m
+[2m      Tests [22m [1m[32m569 passed[39m[22m[90m (569)[39m
+[2m   Start at [22m 16:53:51
+[2m   Duration [22m 50.57s[2m (tests 95%, import 3%, transform 2%)[22m
+
