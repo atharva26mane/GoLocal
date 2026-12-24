@@ -72,7 +72,11 @@ describe('the week for Android', () => {
 
 describe('the week while he travels', () => {
   const usual = startOffice(c('6:50'));
-  it('on the usual plan: the same as without a trip', () => { expect(week({ session: usual })).toEqual(week()); });
+  it('on the usual plan: the same as without a trip', () => {
+    const { said, ...today } = week({ session: usual }).days[0]!;
+    expect(said).toEqual([]); // tells Android that he has answered nothing yet
+    expect({ ...week({ session: usual }), days: [today, ...week({ session: usual }).days.slice(1)] }).toEqual(week());
+  });
   it('missed the 7:23: the 7:32, and no alert to leave home', () => {
     const d = week({ session: missedCurrent(usual, c('7:24')), now: at('7:24') }).days[0]!;
     expect(d.legs.map((l) => l.dep)).toEqual([at('7:32'), at('7:43')]);

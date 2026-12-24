@@ -2,9 +2,56 @@ package com.badshah.golocal.logic
 
 import java.time.LocalDate
 
-/** [screen]: main, choose or line. [tripId]: the train it is about, for the buttons. */
-data class Alert(val kind: Kind, val title: String, val text: String, val screen: String, val slot: Int, val tripId: String? = null) {
-    enum class Kind { LEAVE, LATE, UPDATE, LINE, SIGN, PLACE, REMINDER, BOARD }
+/** One button of an alert, of the lock-screen step or of the widget. [what]: an answer (see [Tap]) or one of the words below. */
+data class Button(val words: String, val what: String, val tripId: String? = null) {
+    companion object {
+        /** Switches today off. */
+        const val NOT_TODAY = "not-today"
+
+        /** Opens the app, because that needs a new plan. */
+        const val MISSED = "missed"
+
+        /** The answer to "Did you miss it?". */
+        const val ON_IT = "on-it"
+    }
+}
+
+/** [screen]: the place in the app that a tap opens, see [SCREENS]. [tripId]: the train it is about. */
+data class Alert(
+    val kind: Kind, val title: String, val text: String, val screen: String, val slot: Int, val tripId: String? = null,
+    val buttons: List<Button> = emptyList(),
+) {
+    /** [sound]: the name of its choice "ring, vibrate or silent". Null: news about the timetable, never loud. */
+    enum class Kind(val sound: String?) {
+        LEAVE(Sounds.LEAVE), LATE(Sounds.LATE), UPDATE(null), LINE(Sounds.LATE), SIGN(Sounds.LATE), PLACE(Sounds.LATE),
+        REMINDER(Sounds.LEAVE), BOARD(Sounds.BOARD), DOWN(Sounds.DOWN), ASK(Sounds.ASK),
+    }
+
+    /** For the alarm that ends the ringing, which must show the same alert again. */
+    fun toJson(): String = Json.write(
+        linkedMapOf(
+            "kind" to kind.name, "title" to title, "text" to text, "screen" to screen, "slot" to slot, "tripId" to tripId,
+            "buttons" to buttons.map { linkedMapOf("words" to it.words, "what" to it.what, "tripId" to it.tripId) },
+        ),
+    )
+
+    companion object {
+        val SCREENS = setOf("main", "choose", "line", "more-map", "more-trains", "downs", "settings", "settings-alerts")
+
+        fun parse(json: String?): Alert? {
+            val o = Json.obj(json) ?: return null
+            val buttons = o.list("buttons").orEmpty().mapNotNull { item ->
+                val b = Json.asMap(item)
+                val words = b?.text("words")
+                val what = b?.text("what")
+                if (words == null || what == null) null else Button(words, what, b.text("tripId"))
+            }
+            return Alert(
+                Kind.entries.firstOrNull { it.name == o.text("kind") } ?: return null, o.text("title") ?: return null, o.text("text") ?: return null,
+                o.text("screen") ?: "main", o.whole("slot") ?: 0, o.text("tripId"), buttons,
+            )
+        }
+    }
 }
 
 /** What was already done and said today, so that nothing is done or said twice. */
@@ -46,10 +93,24 @@ data class AlertState(
     val quietUntil: Long = 0L,
     /** "Live status is not working" was said about the trouble that began on this day. */
     val healthSaid: LocalDate? = null,
+    /**
+     * What he said today with a button outside the app, in the words of the web part: "left", "on:98029", "off:99018". Also
+     * "seat:", "stuck:" and "out:" (he told how getting down was).
+     */
+    val said: Set<String> = emptySet(),
+    /** The train for which "Get down" was said. */
+    val downDone: String? = null,
+    /** The train for which "Was it easy to get down?" was asked. */
+    val askDone: String? = null,
+    /** Minute of the last look at the train just before he gets down, and how many there were. */
+    val downLook: Int? = null,
+    val downLooks: Int = 0,
+    /** The step that the widget shows now, as text. */
+    val widgetShown: String? = null,
 ) {
     data class Seen(val delay: Int, val at: Long)
 
-    fun on(day: LocalDate): AlertState = if (day == date) this else AlertState(day, quietUntil = quietUntil, healthSaid = healthSaid)
+    fun on(day: LocalDate): AlertState = if (day == date) this else AlertState(day, quietUntil = quietUntil, healthSaid = healthSaid, widgetShown = widgetShown)
 
     fun toJson(): String = Json.write(
         linkedMapOf(
@@ -60,6 +121,8 @@ data class AlertState(
             "silent" to silent.toList(), "toldSign" to toldSign.toList(), "placeDone" to placeDone.toList(),
             "placeAsked" to placeAsked, "asleep" to asleep, "stepGone" to stepGone, "stepShown" to stepShown,
             "quietUntil" to quietUntil, "healthSaid" to healthSaid?.toString(),
+            "said" to said.toList(), "downDone" to downDone, "askDone" to askDone, "downLook" to downLook, "downLooks" to downLooks,
+            "widgetShown" to widgetShown,
         ),
     )
 
@@ -82,6 +145,7 @@ data class AlertState(
                 told, words("toldMissed"), seen, words("silent"), words("toldSign"), words("placeDone"),
                 o.text("placeAsked"), o.text("asleep"), o.text("stepGone"), o.text("stepShown"),
                 o.long("quietUntil") ?: 0L, parseDate(o.text("healthSaid")),
+                words("said"), o.text("downDone"), o.text("askDone"), o.whole("downLook"), o.whole("downLooks") ?: 0, o.text("widgetShown"),
             ).on(today)
         }
     }

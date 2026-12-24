@@ -7,7 +7,7 @@ import java.time.LocalDateTime
 const val HOME_STATION = "KLMG"
 
 /** The next leave-home alert with all its words, so that it can ring without the app's files. [until]: the train leaves. */
-data class NextLeave(val at: LocalDateTime, val until: LocalDateTime, val alert: Alert, val vibrate: Boolean)
+data class NextLeave(val at: LocalDateTime, val until: LocalDateTime, val alert: Alert, val voice: Voice)
 
 /** One train of the plan on one date, with the times of the stored timetable. */
 data class LegToday(
@@ -39,6 +39,9 @@ class Ask(val line: Boolean, val trains: List<TrainRef>, val sample: List<TrainR
 /** [line]: null when the news could not be read. [fix]: null when there is no position. */
 class Answers(val live: Map<String, LiveReport>, val line: LineInfo? = null, val fix: Fix? = null)
 
+/** What takes the place of a pressed alert. [stays]: he needs to read it, so it does not vanish after a moment. */
+data class Reply(val title: String, val text: String = "", val stays: Boolean = false)
+
 /** When the phone must start the app. Null: that alarm is cancelled. */
 data class AlarmPlan(
     /** The leave alert or the last call. */
@@ -48,7 +51,7 @@ data class AlarmPlan(
     /** 6:02, the timetable of the day. */
     val day: LocalDateTime?,
     val reminder: LocalDateTime?,
-    /** Midnight, only for the widget. Does not wake the phone. */
+    /** Only for the widget: midnight, or a step that no other alarm brings. Does not wake the phone. */
     val widget: LocalDateTime?,
 ) {
     fun toJson(): String = Json.write(
@@ -64,7 +67,10 @@ data class AlarmPlan(
  *
  * The app sleeps except inside the window of a day that is on. A window is a list of moments: the leave alert, the last
  * call, the departures and arrivals (lock-screen step), a look at the place, and looks at the live site every 5 minutes
- * or every 3 minutes shortly before a train leaves. Moments that fall together share one wake-up.
+ * or every 3 minutes shortly before a train leaves. Moments that fall together share one wake-up. In the last train
+ * there are at most three more: one look at the train, "Get down", and the question how it was.
+ *
+ * What he said with a button counts more than the clock, but only when it is further on.
  */
 class WatchEngine(
     private val week: WatchWeek,
@@ -78,7 +84,8 @@ class WatchEngine(
 ) {
     class Outcome(val state: AlertState, val alerts: List<Alert>, val place: PlaceCheck? = null)
 
-    val vibrate: Boolean get() = week.vibrate
+    fun voice(kind: Alert.Kind): Voice = week.voice(kind)
+
     val alerts: Boolean get() = week.alerts
     val routine: WatchDay get() = week.routine
 
@@ -128,11 +135,28 @@ class WatchEngine(
 
     private fun lastLeaves(p: DayPlan, s: AlertState): Int = p.legs.filter { it.runs }.maxOfOrNull { leaves(it, s) } ?: -1
 
+    // ---- what he said ----
+
+    private fun said(p: DayPlan, s: AlertState): Set<String> = if (p.day.said == null) s.said else s.said + p.day.said
+
+    private fun outOf(leg: LegToday, words: Set<String>): Boolean = "off:${leg.tripId}" in words || "stuck:${leg.tripId}" in words
+
+    /** The last train that he has left again. -1: none that we know of. */
+    private fun lastOut(p: DayPlan, words: Set<String>): Int = p.legs.indexOfLast { outOf(it, words) }
+
+    /** The last train that he is in or was in. -1: he did not say. */
+    private fun lastOn(p: DayPlan, words: Set<String>): Int = p.legs.indexOfLast { "on:${it.tripId}" in words || "seat:${it.tripId}" in words || outOf(it, words) }
+
+    /** He is out of the last train, or could not get out of it. In both cases these trains are over. */
+    private fun isOver(p: DayPlan, words: Set<String>): Boolean = "there" in words || lastOut(p, words) == p.legs.size - 1
+
+    private fun hasLeft(p: DayPlan, words: Set<String>): Boolean = "left" in words || words.any { it.startsWith("at:") } || lastOn(p, words) >= 0
+
     // ---- looks at the live site ----
 
     /** Trains to ask about: not left yet, and on their way or about to start. A train that starts later has no report. */
     private fun askable(p: DayPlan, s: AlertState, t: Int): List<LegToday> =
-        p.legs.filter { it.runs && t < leaves(it, s) && (it.runStart == null || t >= it.runStart - ASK_BEFORE_START) }
+        p.legs.drop(maxOf(0, lastOn(p, said(p, s)))).filter { it.runs && t < leaves(it, s) && (it.runStart == null || t >= it.runStart - ASK_BEFORE_START) }
             .distinctBy { it.tripId }.take(MAX_LIVE)
 
     private fun every(p: DayPlan, s: AlertState, t: Int): Int =
@@ -160,49 +184,116 @@ class WatchEngine(
         return worthLooking(p, s, t) && (last == null || t - last >= every(p, s, last) - 1)
     }
 
+    // ---- get down ----
+
+    private fun wantsDown(p: DayPlan, s: AlertState): Boolean =
+        week.alerts && p.day.down != null && p.legs.all { it.runs } && s.downDone != p.legs.last().tripId && s.asleep != p.key && !isOver(p, said(p, s))
+
+    private fun downLead(p: DayPlan): Int = if (p.day.dir == WatchDay.HOME) week.downHome else week.downOffice
+
+    /** Some minutes before he is there. On a ride that is shorter than that, just after it began. */
+    private fun downAt(p: DayPlan, s: AlertState): Int {
+        val last = p.legs.last()
+        val arr = arrives(last, s)
+        return maxOf(arr - downLead(p), minOf(leaves(last, s) + 1, arr - 1))
+    }
+
+    /**
+     * One look at his train shortly before, so that the alert comes at the right minute. When the train turned out to be
+     * much later, one more. Without internet the last known delay counts.
+     */
+    private fun downLookAt(p: DayPlan, s: AlertState): Int? {
+        if (!wantsDown(p, s) || s.downLooks >= DOWN_LOOKS) return null
+        val at = arrives(p.legs.last(), s) - maxOf(DOWN_LOOK, downLead(p) + 3)
+        return at.takeIf { it > leaves(p.legs.last(), s) && (s.downLook == null || it >= s.downLook + EVERY) }
+    }
+
+    private fun downLookDue(p: DayPlan, s: AlertState, t: Int): Boolean = downLookAt(p, s)?.let { t >= it && t < downAt(p, s) } == true
+
+    /** "Was it easy to get down?" Not when he has already told it. */
+    private fun askAt(p: DayPlan, s: AlertState): Int? {
+        val last = p.legs.last()
+        val words = said(p, s)
+        val off = !week.alerts || !p.day.ask || p.legs.any { !it.runs } || s.askDone == last.tripId || s.asleep == p.key ||
+            "stuck:${last.tripId}" in words || "out:${last.tripId}" in words
+        return if (off) null else arrives(last, s) + ASK_AFTER
+    }
+
     // ---- moments of a window ----
 
     private class Moment(val at: Int, val loud: Boolean)
 
-    private fun showsStep(p: DayPlan, s: AlertState): Boolean =
-        week.lockStep && s.stepGone != p.day.dir && s.asleep != p.key && p.legs.all { it.runs }
+    /** The trip has steps at all. They can be on the lock screen, on the widget, or on both. */
+    private fun hasSteps(p: DayPlan, s: AlertState): Boolean = s.asleep != p.key && p.legs.all { it.runs } && !isOver(p, said(p, s))
+
+    private fun showsStep(p: DayPlan, s: AlertState): Boolean = week.lockStep && s.stepGone != p.day.dir && hasSteps(p, s)
+
+    private fun wantsLeave(p: DayPlan, s: AlertState): Boolean = p.leaveAt != null && !s.leaveDone && !hasLeft(p, said(p, s))
 
     private fun lastCallAt(p: DayPlan, s: AlertState): Int? {
         val first = p.legs.first()
-        val off = !week.alerts || week.lastCallMin <= 0 || p.day.next == null || !first.runs || s.answered || s.lastCallDone
+        val off = !week.alerts || week.lastCallMin <= 0 || p.day.next == null || !first.runs || s.answered || s.lastCallDone || hasLeft(p, said(p, s))
         return if (off || p.leaveAt == null) null else (p.leaveAt + week.lastCallMin).takeIf { it < leaves(first, s) }
     }
 
     /** One minute before his first train comes in: where does it go now? */
     private fun boardAt(p: DayPlan, s: AlertState): Int? {
         val first = p.legs.first()
-        val off = !week.alerts || p.day.board == null || p.legs.size < 2 || p.legs.any { !it.runs } || s.boardDone == first.tripId || s.asleep == p.key
+        val off = !week.alerts || p.day.board == null || p.legs.size < 2 || p.legs.any { !it.runs } || s.boardDone == first.tripId || s.asleep == p.key ||
+            said(p, s).let { lastOn(p, it) > 0 || lastOut(p, it) >= 0 }
         return if (off) null else (arrives(first, s) - 1).takeIf { it < leaves(p.legs[1], s) }
     }
 
     /** Departures and arrivals. The end of the last ride needs no wake-up: Android takes the notification away by itself. */
-    private fun stepMoments(p: DayPlan, s: AlertState): List<Int> =
-        if (!showsStep(p, s)) emptyList()
-        else p.legs.flatMapIndexed { i, leg -> if (i < p.legs.size - 1) listOf(leaves(leg, s), arrives(leg, s)) else listOf(leaves(leg, s)) }
+    private fun stepMoments(p: DayPlan, s: AlertState): List<Int> {
+        val words = said(p, s)
+        val on = lastOn(p, words)
+        val out = lastOut(p, words)
+        val end = p.legs.size - 1
+        // What he has already said needs no wake-up any more.
+        return p.legs.flatMapIndexed { i, leg ->
+            listOfNotNull(
+                leaves(leg, s).takeIf { i > on },
+                if (i == end) downAt(p, s).takeIf { p.day.down != null } else arrives(leg, s).takeIf { i >= on && i > out },
+            )
+        }
+    }
 
     private fun placeAt(p: DayPlan, s: AlertState, i: Int): Int? {
         val leg = p.legs[i]
-        val off = week.location != "always" || !mayLocate || !leg.runs || leg.tripId in s.placeDone || s.asleep == p.key
+        val off = week.location != "always" || !mayLocate || !leg.runs || leg.tripId in s.placeDone || s.asleep == p.key || lastOn(p, said(p, s)) >= i
         return if (off) null else leaves(leg, s) + PLACE_AFTER
     }
 
     private fun moments(p: DayPlan, s: AlertState): List<Moment> {
         val out = ArrayList<Moment>()
-        if (p.leaveAt != null && !s.leaveDone) out.add(Moment(p.leaveAt, week.alerts))
+        if (p.leaveAt != null && wantsLeave(p, s)) out.add(Moment(p.leaveAt, week.alerts))
         lastCallAt(p, s)?.let { out.add(Moment(it, true)) }
         boardAt(p, s)?.let { out.add(Moment(it, true)) }
-        val steps = stepMoments(p, s)
+        val steps = if (showsStep(p, s)) stepMoments(p, s) else emptyList()
         steps.forEach { out.add(Moment(it, false)) }
         for (i in p.legs.indices) {
             val at = placeAt(p, s, i) ?: continue
             out.add(Moment(if (at + 1 in steps) at + 1 else at, false))
         }
-        return out.filter { it.at <= p.until }
+        out.removeAll { it.at > p.until }
+        // These two also after the end of the window: a very late train must not carry him past his station.
+        if (wantsDown(p, s)) out.add(Moment(downAt(p, s), true))
+        askAt(p, s)?.let { out.add(Moment(it, false)) }
+        return out
+    }
+
+    /** The next step that no other alarm brings, and the end of the trip. Null: the widget shows only on and off today. */
+    private fun widgetAt(now: LocalDateTime, state: AlertState): LocalDateTime? {
+        val date = now.toLocalDate()
+        val p = planFor(date) ?: return null
+        val s = state.on(date)
+        if (!hasSteps(p, s)) return null
+        val t = minutesOf(date, now)
+        val others = moments(p, s).map { it.at }.toSet()
+        val start = p.leaveAt ?: p.from
+        val times = stepMoments(p, s) + listOf(start, arrives(p.legs.last(), s) + 1) + listOfNotNull(walkUntil(p, s)?.takeIf { it > start })
+        return times.filter { it > t && it !in others }.minOrNull()?.let { atMinute(date, it) }
     }
 
     /** Works out all alarms. Days that are off have none. */
@@ -218,25 +309,26 @@ class WatchEngine(
             val passed = if (i == 0L) minutesOf(date, now) else -1
             val rested = if (quiet > 0) minutesOf(date, now.plus(Duration.ofMillis(quiet))) else passed
             val coming = moments(p, s).filter { it.at > passed }
+            val rest = maxOf(passed, rested)
             val loud = coming.filter { it.loud }.minOfOrNull { it.at }
             if (leave == null) leave = if (i == 0L && missedLeave(p, s, now)) now else loud?.let { atMinute(date, it) }
             if (check == null) {
                 // A look within a minute of another moment shares its wake-up.
-                val look = nextCheck(p, s, maxOf(passed, rested))?.takeIf { t -> coming.none { it.at == t || it.at == t + 1 } }
+                val look = listOfNotNull(nextCheck(p, s, rest), downLookAt(p, s)?.takeIf { it > rest }).minOrNull()
+                    ?.takeIf { t -> coming.none { it.at == t || it.at == t + 1 } }
                 val other = coming.filter { !it.loud && it.at != loud }.minOfOrNull { it.at }
                 check = listOfNotNull(look, other).minOrNull()?.let { atMinute(date, it) }
             }
         }
-        return AlarmPlan(
-            leave, check, SyncDue.nextMorning(now, lastSync) { isOn(it) }, reminderAt(now), if (hasWidget) SyncDue.nextMidnight(now) else null,
-        )
+        val widget = if (hasWidget) listOfNotNull(widgetAt(now, state), SyncDue.nextMidnight(now)).min() else null
+        return AlarmPlan(leave, check, SyncDue.nextMorning(now, lastSync) { isOn(it) }, reminderAt(now), widget)
     }
 
     // ---- leave home ----
 
     /** It was due only minutes ago and did not ring. */
     private fun missedLeave(p: DayPlan, s: AlertState, now: LocalDateTime): Boolean {
-        if (p.leaveAt == null || s.leaveDone || !week.alerts) return false
+        if (p.leaveAt == null || !wantsLeave(p, s) || !week.alerts) return false
         val at = atMinute(p.date, p.leaveAt)
         return at <= now && Duration.between(at, now) <= LEAVE_GRACE && now < atMinute(p.date, p.legs.first().dep)
     }
@@ -248,8 +340,9 @@ class WatchEngine(
             val p = planFor(date) ?: continue
             val s = state.on(date)
             val at = p.leaveAt?.let { atMinute(date, it) } ?: continue
-            if (!s.leaveDone && (at > now || missedLeave(p, s, now))) {
-                return NextLeave(if (at > now) at else now, atMinute(date, p.legs.first().dep), leaveAlert(p, s).first, week.vibrate)
+            if (wantsLeave(p, s) && (at > now || missedLeave(p, s, now))) {
+                val alert = leaveAlert(p, s).first
+                return NextLeave(if (at > now) at else now, atMinute(date, p.legs.first().dep), alert, voice(alert.kind))
             }
         }
         return null
@@ -267,7 +360,10 @@ class WatchEngine(
         return base.copy(text = text, tripId = p.legs.first().tripId) to since.takeIf { new }
     }
 
-    /** "Leave home now" and the last call. Called at every wake-up and after a restart. Silent when it is not the time. */
+    /**
+     * "Leave home now", the last call, "Read the board", "Get down" and the question after it. Called at every wake-up and
+     * after a restart. Silent when it is not the time.
+     */
     fun speak(now: LocalDateTime, before: AlertState): Outcome {
         val date = now.toLocalDate()
         val s = before.on(date)
@@ -278,21 +374,31 @@ class WatchEngine(
         val board = boardAt(p, s)
         if (board != null && soon >= atMinute(date, board) && now < atMinute(date, leaves(p.legs[1], s))) {
             // He is in the train, so the leave alerts are over.
-            val at = stationName(first.to)
-            return Outcome(s.copy(boardDone = first.tripId, leaveDone = true, lastCallDone = true), listOf(Alert(Alert.Kind.BOARD, "$at: read the board", p.day.board.orEmpty(), "main", 0, first.tripId)))
+            return Outcome(s.copy(boardDone = first.tripId, leaveDone = true, lastCallDone = true), listOf(boardAlert(first, p.legs[1], p.day.board.orEmpty())))
+        }
+        val last = p.legs.last()
+        val arrives = arrives(last, s)
+        if (wantsDown(p, s) && soon >= atMinute(date, downAt(p, s)) && now < atMinute(date, arrives + DOWN_GRACE)) {
+            val alert = downAlert(last, p.day.down ?: Down(last.to), arrives - minutesOf(date, soon))
+            return Outcome(s.copy(downDone = last.tripId, leaveDone = true, lastCallDone = true), listOf(alert))
+        }
+        val askAt = askAt(p, s)
+        if (askAt != null && soon >= atMinute(date, askAt) && now < atMinute(date, askAt + ASK_GRACE)) {
+            return Outcome(s.copy(askDone = last.tripId, leaveDone = true, lastCallDone = true), listOf(askAlert(last)))
         }
         val leaveAt = p.leaveAt
         if (!week.alerts || leaveAt == null) return silence
         if (!s.leaveDone) {
+            if (hasLeft(p, said(p, s))) return silence
             if (soon < atMinute(date, leaveAt) || now >= atMinute(date, first.dep)) return silence
             val (alert, since) = leaveAlert(p, s)
             return Outcome(s.copy(leaveDone = true, healthSaid = since ?: s.healthSaid), listOf(alert))
         }
-        val last = lastCallAt(p, s)
+        val call = lastCallAt(p, s)
         val next = p.day.next
-        if (last == null || next == null || soon < atMinute(date, last) || now >= atMinute(date, leaves(first, s))) return silence
+        if (call == null || next == null || soon < atMinute(date, call) || now >= atMinute(date, leaves(first, s))) return silence
         val text = "Leave now, or take the ${fmt(next.dep)}."
-        return Outcome(s.copy(lastCallDone = true), listOf(Alert(Alert.Kind.LEAVE, "Last call for the ${fmt(first.dep)}", text, "main", 0, first.tripId)))
+        return Outcome(s.copy(lastCallDone = true), listOf(Alert(Alert.Kind.LEAVE, "Last call for the ${fmt(first.dep)}", text, "main", 0, first.tripId, LEAVE_BUTTONS)))
     }
 
     /** No trip now and none that begins within the next [QUIET_BEFORE] minutes. */
@@ -314,6 +420,82 @@ class WatchEngine(
         if (inWindow(now)) it.copy(lastCheck = minutesOf(now.toLocalDate(), now), lineDone = true) else it
     }
 
+    /** The page got a report about a train. When it is one of his, the closed app goes on with it. */
+    fun pageHeard(now: LocalDateTime, before: AlertState, tripId: String, report: LiveReport): AlertState {
+        val s = before.on(now.toLocalDate())
+        val mine = planFor(now.toLocalDate())?.legs?.any { it.tripId == tripId } == true
+        return if (!mine || report.delay == null) s else s.copy(seen = s.seen + (tripId to AlertState.Seen(report.delay, report.updatedAt)))
+    }
+
+    // ---- his buttons ----
+
+    /** He pressed a button outside the app. Nothing he already said is taken back. */
+    fun told(now: LocalDateTime, before: AlertState, what: String, tripId: String?): AlertState {
+        val s = before.on(now.toLocalDate())
+        if (what == Tap.LEFT) return s.copy(said = s.said + "left", answered = true)
+        val id = tripId ?: return s
+        return when (what) {
+            Tap.ON -> s.copy(said = s.said + "on:$id", asleep = null)
+            Tap.SEAT -> s.copy(said = s.said + "seat:$id", asleep = null)
+            Tap.OFF -> s.copy(said = s.said + "off:$id")
+            Tap.STUCK -> s.copy(said = s.said + "stuck:$id")
+            Tap.EASY, Tap.PUSH -> s.copy(said = s.said + "out:$id")
+            // Not his train: he gets out and changes, as planned.
+            Tap.ELSEWHERE -> s.copy(said = s.said + "off:$id")
+            // It goes on as his second train, so he is in that one already.
+            Tap.SAME -> after(now, id)?.let { s.copy(said = s.said + "on:${it.tripId}", asleep = null) } ?: s
+            else -> s
+        }
+    }
+
+    /** The web part knows everything now and has told what counts, also when he took an answer back there. */
+    fun handedOver(now: LocalDateTime, before: AlertState): AlertState = before.on(now.toLocalDate()).let { s ->
+        if (s.said.isNotEmpty() && planFor(now.toLocalDate())?.day?.said != null) s.copy(said = emptySet()) else s
+    }
+
+    /**
+     * The questions of alerts that the app itself has answered by now, so that a phone that rings in his hand becomes quiet
+     * when he taps in the app. One word of [Tap] for each.
+     */
+    fun settled(now: LocalDateTime, before: AlertState): List<String> {
+        val s = before.on(now.toLocalDate())
+        // No plan: he is there, or he is choosing another way, or the day is off.
+        val p = planFor(now.toLocalDate()) ?: return listOf(Tap.LEFT, Tap.SAME, Tap.OFF)
+        val words = said(p, s)
+        return listOfNotNull(
+            Tap.LEFT.takeIf { hasLeft(p, words) },
+            Tap.SAME.takeIf { p.day.board == null || lastOn(p, words) > 0 || lastOut(p, words) >= 0 },
+            Tap.OFF.takeIf { p.day.down == null || isOver(p, words) },
+        )
+    }
+
+    /** The train he changes to after that one. */
+    private fun after(now: LocalDateTime, tripId: String): LegToday? = planFor(now.toLocalDate())?.legs?.let { legs ->
+        val i = legs.indexOfFirst { it.tripId == tripId }
+        if (i < 0) null else legs.getOrNull(i + 1)
+    }
+
+    /** What to show in the place of the alert that he has just answered. */
+    fun reply(now: LocalDateTime, what: String, tripId: String?): Reply {
+        val day = planFor(now.toLocalDate())?.day
+        val next = tripId?.let { after(now, it) }
+        return when (what) {
+            Tap.STUCK -> Reply("Could not get down", day?.down?.stuck ?: "Get down at the next station. Open GoLocal for the way back.", true)
+            Tap.ELSEWHERE -> if (next == null) Reply("Get down and change", stays = true) else Reply("Get down. Catch the ${fmt(next.dep)}.", platformHint(next, day?.board), true)
+            Tap.SAME -> Reply("Saved. Stay in this train.")
+            else -> Reply("Saved")
+        }
+    }
+
+    private fun platformHint(leg: LegToday, board: String?): String {
+        val before = board?.let { WAS_ON.find(it) }?.groupValues?.get(1)
+        return when {
+            leg.platform != null -> "${StepNote.towards(leg)} train, platform ${leg.platform}."
+            before != null -> "Last time it was on platform $before. Look at the indicator."
+            else -> "Look at the indicator for the ${StepNote.towards(leg)} train."
+        }
+    }
+
     // ---- one wake-up ----
 
     /** What to ask now. The new state already counts it as asked. */
@@ -322,14 +504,17 @@ class WatchEngine(
         val p = planFor(now.toLocalDate()) ?: return Ask(false, emptyList(), emptyList(), null) to s
         val t = minutesOf(p.date, now)
         val place = p.legs.indices.lastOrNull { i -> placeAt(p, s, i)?.let { t >= it && t <= minOf(it + PLACE_GRACE, p.until) } == true }
-        if (nowMs < s.quietUntil || !checkDue(p, s, t)) return Ask(false, emptyList(), emptyList(), place) to s
+        val down = nowMs >= s.quietUntil && downLookDue(p, s, t)
+        val last = p.legs.last().let { TrainRef(it.tripId, it.line) }
+        val soon = if (down) s.copy(downLook = t, downLooks = s.downLooks + 1) else s
+        if (nowMs < s.quietUntil || !checkDue(p, s, t)) return Ask(false, if (down) listOf(last) else emptyList(), emptyList(), place) to soon
         val line = wantsLine(p, s, t)
         val mine = askable(p, s, t)
         // Only after a round without a report of his own train, so that one wake-up is one round.
         val near = mine.filter { it.tripId in s.silent && mayMissSign(it, s, t, nowMs) }.flatMap { nearRunning(it, t) }
         val sample = if (line) p.day.sample else emptyList()
-        val trains = (mine.map { TrainRef(it.tripId, it.line) } + near + sample).distinctBy { it.tripId }
-        return Ask(line, trains, sample, place) to s.copy(lastCheck = t, lineTries = if (line) s.lineTries + 1 else s.lineTries)
+        val trains = (mine.map { TrainRef(it.tripId, it.line) } + (if (down) listOf(last) else emptyList()) + near + sample).distinctBy { it.tripId }
+        return Ask(line, trains, sample, place) to soon.copy(lastCheck = t, lineTries = if (line) s.lineTries + 1 else s.lineTries)
     }
 
     /** What the answers mean. [places]: the looks that are already stored. */
@@ -350,7 +535,9 @@ class WatchEngine(
         }
 
         // Which trains have not left yet is judged by what was known before these answers.
-        val waiting = p.legs.map { it.runs && t < leaves(it, s) }
+        // A train he is in is not looked for on the platform any more, and one he has left is over.
+        val on = lastOn(p, said(p, s))
+        val waiting = p.legs.mapIndexed { i, leg -> i >= on && leg.runs && t < leaves(leg, s) }
         val seen = HashMap(s.seen)
         for ((id, report) in live) if (report.delay != null) seen[id] = AlertState.Seen(report.delay, report.updatedAt)
         val silent = p.legs.map { it.tripId }.filter { id -> live[id]?.silent ?: (id in s.silent) }.toSet()
@@ -400,14 +587,14 @@ class WatchEngine(
 
     private fun noSign(p: DayPlan, s: AlertState, t: Int, nowMs: Long, live: Map<String, LiveReport>, waiting: List<Boolean>, out: MutableList<Alert>): AlertState {
         val i = waiting.indexOf(true)
-        val leg = p.legs.getOrNull(i) ?: return s
+        val leg = p.legs.getOrNull(i)?.takeIf { lastOn(p, said(p, s)) < i } ?: return s
         val own = live[leg.tripId]
         // An old report is still a sign: such a train is on its way, only its reports are slow.
         if (own == null || !own.silent || nowMs - own.updatedAt <= SEEN_MS || !mayMissSign(leg, s, t, nowMs)) return s
         if (nearRunning(leg, t).count { live[it.tripId]?.delay != null } < MIN_REPORTS) return s
         val next = p.day.next?.takeIf { i == 0 }
         val text = "Look at the indicator." + if (next != null) " Next: ${fmt(next.dep)}." else ""
-        out.add(Alert(Alert.Kind.SIGN, "No sign of your ${fmt(leg.dep)}", text, "main", 0, leg.tripId))
+        out.add(Alert(Alert.Kind.SIGN, "No sign of your ${fmt(leg.dep)}", text, "more-trains", 0, leg.tripId))
         return s.copy(toldSign = s.toldSign + leg.tripId)
     }
 
@@ -421,7 +608,8 @@ class WatchEngine(
         if (near != null) {
             // One question per station.
             if (s.placeAsked != near) {
-                out.add(Alert(Alert.Kind.PLACE, "Did you miss the ${fmt(leg.dep)}?", "You still seem to be near ${stationName(near)}.", "main", 0, leg.tripId))
+                val buttons = listOf(Button("Missed it", Button.MISSED, leg.tripId), Button("I'm on it", Button.ON_IT, leg.tripId))
+                out.add(Alert(Alert.Kind.PLACE, "Did you miss the ${fmt(leg.dep)}?", "You still seem to be near ${stationName(near)}.", "main", 0, leg.tripId, buttons))
                 s = s.copy(placeAsked = near)
             }
             val saysOn = places.any { it.date == p.date && it.answer == Places.ON && p.legs.any { l -> l.tripId == it.tripId } }
@@ -431,31 +619,61 @@ class WatchEngine(
     }
 
     /** "I'm on it": the trip goes on. */
-    fun onIt(state: AlertState): AlertState = state.copy(asleep = null)
+    fun onIt(state: AlertState, tripId: String): AlertState = state.copy(asleep = null, said = state.said + "on:$tripId")
 
     // ---- lock-screen step ----
 
+    /** The train he is in ([riding]) or waits for. */
+    private class Spot(val i: Int, val riding: Boolean)
+
+    private fun spot(p: DayPlan, s: AlertState, t: Int): Spot? {
+        val words = said(p, s)
+        val on = lastOn(p, words)
+        val out = lastOut(p, words)
+        for ((i, leg) in p.legs.withIndex()) {
+            if (i <= out || i < on) continue
+            if (i > on) {
+                // The next train left before this one arrived: he needs a new plan, and only he can choose it.
+                if (i > 0 && i - 1 > out && t >= leaves(leg, s) && leaves(leg, s) < arrives(p.legs[i - 1], s)) return null
+                if (t < leaves(leg, s)) return Spot(i, false)
+            }
+            if (i == p.legs.size - 1 || t < arrives(leg, s)) return Spot(i, true)
+        }
+        return null
+    }
+
+    /** Until here he is on his way to the station, when he has not said that he left. After that the platform counts. */
+    private fun walkUntil(p: DayPlan, s: AlertState): Int? =
+        if (p.leaveAt == null || hasLeft(p, said(p, s))) null else leaves(p.legs.first(), s) - week.walkHome
+
     /** What the lock screen shows now, or null. */
     fun step(now: LocalDateTime, nowMs: Long, state: AlertState): StepNote? {
+        val p = planFor(now.toLocalDate()) ?: return null
+        return if (showsStep(p, state.on(p.date))) note(now, nowMs, state) else null
+    }
+
+    /** The step of this moment, also when the lock screen does not show it. For the widget. */
+    fun note(now: LocalDateTime, nowMs: Long, state: AlertState): StepNote? {
         val date = now.toLocalDate()
         val s = state.on(date)
         val p = planFor(date) ?: return null
         val t = minutesOf(date, now)
         val end = arrives(p.legs.last(), s) + 1
-        if (!showsStep(p, s) || t >= end || t > p.until || (t < (p.leaveAt ?: p.from) && !s.leaveDone)) return null
+        val begun = t >= (p.leaveAt ?: p.from) || s.leaveDone || hasLeft(p, said(p, s))
+        if (!hasSteps(p, s) || !begun || t >= end) return null
+        val spot = spot(p, s, t) ?: return null
+        val dir = p.day.dir
         val delays = p.legs.map { s.seen[it.tripId]?.delay?.coerceAtMost(MAX_WAIT) }
-        val place = end - 1 + if (p.day.dir == WatchDay.HOME) week.walkHome else week.walkOffice
-        for ((i, leg) in p.legs.withIndex()) {
-            // The next train left before this one arrived: he needs a new plan, and only he can choose it.
-            if (i > 0 && t >= leaves(leg, s) && leaves(leg, s) < arrives(p.legs[i - 1], s)) return null
-            if (t < leaves(leg, s)) return StepNote.waiting(p.day.dir, p.legs, i, delays, end)
-            val next = p.legs.getOrNull(i + 1)
-            if (next == null || t < arrives(leg, s)) {
-                val lost = next != null && isLost(leg, delays[i] ?: 0, next, s, nowMs)
-                return StepNote.riding(p.day.dir, p.legs, i, delays, lost, place, end)
-            }
+        if (!spot.riding) {
+            val home = spot.i == 0 && walkUntil(p, s)?.let { t < it } == true
+            return StepNote.waiting(dir, p.legs, spot.i, delays, end, home)
         }
-        return null
+        val leg = p.legs[spot.i]
+        if (spot.i == p.legs.size - 1 && p.day.down != null && t >= downAt(p, s)) return StepNote.down(dir, p.legs, end - 1, downLead(p), end)
+        val next = p.legs.getOrNull(spot.i + 1)
+        val lost = next != null && isLost(leg, delays[spot.i] ?: 0, next, s, nowMs)
+        val place = end - 1 + if (dir == WatchDay.HOME) week.walkHome else week.walkOffice
+        return StepNote.riding(dir, p.legs, spot.i, delays, lost, place, end, "seat:${leg.tripId}" in said(p, s))
     }
 
     /**
@@ -483,7 +701,24 @@ class WatchEngine(
         return if (now.plusSeconds(30) >= atMinute(r.date, r.at) && now < atMinute(r.date, r.leaveBy)) r.alert else null
     }
 
+    // ---- "Try it" in Settings ----
+
+    /** One alert of each kind, with his usual trains. Its buttons are left out: a try must not become an answer. */
+    fun sample(id: String, date: LocalDate): Alert {
+        val legs = legsFor(week.routine, date).map { it.copy(runs = true) }
+        val first = legs.firstOrNull() ?: return Alert(Alert.Kind.LEAVE, "Leave home now", "This is a test.", TRY, 0)
+        val alert = when (id) {
+            Sounds.BOARD -> boardAlert(first, legs.last(), week.routine.board ?: "Where does your train go now?")
+            Sounds.DOWN -> downAlert(legs.last(), week.routine.down ?: Down(legs.last().to), week.downOffice)
+            Sounds.LATE -> lateAlert(0, first, 8, legs.getOrNull(1), false)
+            Sounds.ASK -> askAlert(legs.last())
+            else -> leaveAlert(first)
+        }
+        return alert.copy(text = alert.text + " This is a test.", screen = TRY, buttons = emptyList())
+    }
+
     companion object {
+        private const val TRY = "settings-alerts"
         private const val EVERY = 5
         private const val QUIET_BEFORE = 45
         private const val EVERY_CLOSE = 3
@@ -501,7 +736,16 @@ class WatchEngine(
         private const val MIN_REPORTS = 2
         private const val PLACE_AFTER = 4
         private const val PLACE_GRACE = 10
+        private const val DOWN_LOOK = 8
+        private const val DOWN_LOOKS = 2
+        private const val DOWN_GRACE = 2
+        private const val ASK_AFTER = 2
+        private const val ASK_GRACE = 30
         private val LEAVE_GRACE: Duration = Duration.ofMinutes(3)
+        private val LEAVE_BUTTONS = listOf(Button("I left", Tap.LEFT), Button("Not today", Button.NOT_TODAY))
+
+        /** Written by boardText in board.ts. */
+        private val WAS_ON = Regex("was on platform (\\w+)")
 
         fun leaveAlert(first: LegToday): Alert {
             val text = if (first.runs) {
@@ -510,8 +754,25 @@ class WatchEngine(
             } else {
                 "Your ${fmt(first.dep)} does not run today. Open GoLocal to see today's plan."
             }
-            return Alert(Alert.Kind.LEAVE, "Leave home now", text, "main", 0, first.tripId)
+            return Alert(Alert.Kind.LEAVE, "Leave home now", text, "main", 0, first.tripId, LEAVE_BUTTONS)
         }
+
+        /** [text]: what the web part knows about the board there. */
+        fun boardAlert(first: LegToday, next: LegToday, text: String): Alert = Alert(
+            Alert.Kind.BOARD, "${stationName(first.to)}: read the board", text, "main", 0, first.tripId,
+            listOf(Button(StepNote.towards(next), Tap.SAME, first.tripId), Button("Something else", Tap.ELSEWHERE, first.tripId)),
+        )
+
+        fun downAlert(last: LegToday, down: Down, minutes: Int): Alert = Alert(
+            Alert.Kind.DOWN, "Get down: ${stationName(down.station)} is next",
+            (if (minutes > 0) "In $minutes min. Go to the door." else "Go to the door now.") + if (down.bag) " Take your bag from the rack." else "",
+            "main", 0, last.tripId, listOf(Button("I got down", Tap.OFF, last.tripId), Button("Could not", Tap.STUCK, last.tripId)),
+        )
+
+        fun askAlert(last: LegToday): Alert = Alert(
+            Alert.Kind.ASK, "Was it easy to get down?", "${stationName(last.to)}, the ${fmt(last.dep)}. It helps the next time.", "downs", 0, last.tripId,
+            listOf(Button("Easy", Tap.EASY, last.tripId), Button("Had to push", Tap.PUSH, last.tripId)),
+        )
 
         fun lateAlert(slot: Int, leg: LegToday, delay: Int, next: LegToday?, lost: Boolean): Alert {
             val text = when {

@@ -1,10 +1,9 @@
 /** Settings of V2, backup, new version, battery, test mode, and a phone that comes from V1. */
 import type { Page } from '@playwright/test';
 import type { Backup, WatchWeek } from '../src/core/index.ts';
-import { event, expect, log, open, screen, settings, stored, test, until } from './helpers.ts';
+import { big, btn, card, cards, event, expect, line, log, open, openDays, screen, settings, stored, tab, test, until, words } from './helpers.ts';
 import { TRIPS } from './trips.ts';
 
-const btn = (p: Page, n: string | RegExp) => p.getByRole('button', { name: n }).first();
 const back = (p: Page) => btn(p, 'Back').click();
 
 test('a phone that comes from V1 opens with everything', async ({ page }) => {
@@ -14,15 +13,15 @@ test('a phone that comes from V1 opens with everything', async ({ page }) => {
     session: { date: '2026-12-23', dir: 'office', option: null, missed: ['98029'], startedAt: 430, seat: null, sameTrain: null, needChoice: 'missed', done: false, from: 'KLMG', missedLegs: [{ tripId: '98029', dep: 443, from: 'KLMG' }] },
   } });
   await screen(page, 'choose');
-  await expect(page.locator('.alertbox')).toContainText('You missed the 7:23');
-  await btn(page, 'Trips').click();
+  await big(page, 'You missed the 7:23');
+  await tab(page, 'Trips');
   await expect(page.locator('.trip')).toHaveCount(6);
-  await btn(page, 'Settings').click();
+  await tab(page, 'Settings');
   await expect(page.locator('.app')).not.toContainText(/NaN|undefined/);
   await btn(page, /^Alerts/).click();
   await expect(btn(page, /^Leave home/)).toContainText('7:08');
   await expect(page.getByRole('switch', { name: 'Lock screen step' })).toHaveAttribute('aria-checked', 'true');
-  expect(await stored(page, 'watch')).toMatchObject({ v: 2, leaveLeadMin: 15, lastCallMin: 5, lockStep: true, location: 'off', walkEndMin: { office: 12, home: 5 } });
+  expect(await stored(page, 'watch')).toMatchObject({ v: 2, leaveLeadMin: 15, lastCallMin: 5, lockStep: true, location: 'off', walkEndMin: { office: 12, home: 5 }, sounds: { down: 'ring' }, downLead: { office: 2, home: 2 } });
 });
 
 test('new settings are saved and told to Android', async ({ page }) => {
@@ -54,10 +53,6 @@ test('new settings are saved and told to Android', async ({ page }) => {
   const w = await stored<WatchWeek>(page, 'watch');
   expect(w).toMatchObject({ lastCallMin: 0, lockStep: false });
   expect(w.routine.windowFrom).toBe(420);
-  // No last call: no "Left home" button either.
-  await until(page, '7:12', '2026-12-24');
-  await btn(page, 'Today').click();
-  await expect(btn(page, 'Left home')).toHaveCount(0);
 });
 
 test('location: two steps, plain words, off again', async ({ page }) => {
@@ -116,22 +111,24 @@ test('new version: looked for once a day, download with progress, error, install
   await page.clock.runFor(100);
   const looked = async () => (await log(page)).filter((x) => x[0] === 'checkUpdate').length;
   expect(await looked()).toBe(1);
+  await cards(page);
   await btn(page, 'See').click();
-  await expect(page.getByRole('dialog', { name: 'GoLocal 2.0.9' })).toContainText('Calmer text');
-  await page.getByRole('dialog').getByRole('button', { name: 'Update' }).click();
+  const sheet = page.getByRole('dialog', { name: 'GoLocal 2.0.9' });
+  await expect(sheet).toContainText('Calmer text');
+  await sheet.getByRole('button', { name: 'Update' }).click();
   expect((await log(page)).at(-1)).toEqual(['installUpdate']);
   await page.clock.runFor(100); // the browser stands in for the phone and is ready at once
   await event(page, 'update', { progress: 42 });
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
   await event(page, 'update', { error: 'offline' });
-  await expect(page.getByRole('dialog')).toContainText('No internet');
-  await page.getByRole('dialog').getByRole('button', { name: 'Update' }).click();
+  await expect(sheet).toContainText('No internet');
+  await sheet.getByRole('button', { name: 'Update' }).click();
   await event(page, 'update', { progress: 0 });
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Update' })).toBeDisabled();
+  await expect(sheet.getByRole('button', { name: 'Update' })).toBeDisabled();
   await event(page, 'update', { progress: 100 });
-  await expect(page.getByRole('dialog')).toContainText('If Android asks, say yes');
+  await expect(sheet).toContainText('If Android asks, say yes');
   await page.reload();
-  await expect(page.locator('[data-card=update]')).toContainText('GoLocal 2.0.9 is ready'); // remembered
+  await expect(line(page, 'update')).toContainText('GoLocal 2.0.9 is ready'); // remembered
   await page.clock.runFor(100);
   expect(await looked()).toBe(0); // not again today
   await settings(page, /^App update/);
@@ -163,10 +160,11 @@ test('train pass: every way to set and remove it', async ({ page }) => {
   await page.getByLabel('Or valid until').fill('2026-12-24');
   await btn(page, 'Save 24 Dec 2026').click();
   await btn(page, 'Today').click();
-  await expect(page.locator('[data-card=pass]')).toContainText('Your train pass ends tomorrow');
+  await expect(line(page, 'pass')).toContainText('Your train pass ends tomorrow');
+  await cards(page);
   await btn(page, 'Renewed').click();
   await btn(page, 'I have no pass now').click();
-  await expect(page.locator('[data-card=pass]')).toHaveCount(0);
+  await expect(line(page, 'pass')).toHaveCount(0);
 });
 
 test('test mode shows every card of the special days and keeps the phone as it was', async ({ page }) => {
@@ -176,16 +174,18 @@ test('test mode shows every card of the special days and keeps the phone as it w
   await settings(page);
   const before = await phone(), n = (await log(page)).length;
   for (const [row, id, text, tap] of [
-    [/^Last call/, 'call', /Last call for the 7:23.*Leave now, or take the 7:32/, 'Yes, I left'], [/^No sign/, 'sign', /No sign of your 7:23/, 'It is coming'],
+    [/^Last call/, 'call', /Last call for the 7:23.*Leave now, or take the 7:32/, 'I left'], [/^No sign/, 'sign', /No sign of your 7:23/, 'It is coming'],
     [/^Did I miss it/, 'place', /Did you miss the 7:23/, 'Missed it'], [/^Problem on the line/, 'notice', /Block notice/, 'Hide'],
     [/^Is the office closed/, 'holiday', /is Christmas/, 'Closed'], [/^Train pass ends/, 'pass', /ends on/, 'Renewed'],
   ] as const) {
     await start(row);
-    const card = page.locator(`[data-card=${id}]`);
-    await expect(card).toHaveText(text);
+    await cards(page);
+    await expect(card(page, id)).toHaveText(text);
+    if (id === 'call') await btn(page, /^Close$/).click();
     await btn(page, tap).click();
     if (id === 'pass') await btn(page, /^6 months more/).click();
-    if (id !== 'call') await expect(card).toHaveCount(0);
+    if (id !== 'call') await expect(line(page, id)).toHaveCount(0);
+    if (await page.getByRole('dialog').count()) await btn(page, /^Close$/).click(); // the next card stands there
     expect(await phone()).toEqual(before);
   }
   expect((await log(page)).slice(n).filter((x) => !['vibrate', 'bars'].includes(x[0] as string))).toEqual([]);
@@ -200,12 +200,43 @@ test('damaged V2 files never stop the app', async ({ page }) => {
   for (const [k, x] of [['days', '{"2026-12-23":{"kind":"party"},"x":5}'], ['days', '['], ['health', '{"badDays":"x"}'], ['places', '[null,{"date":5}]'], ['contacts', '{"a":1}'], ['remind', '{"date":"2026-12-23"}'], ['asked', '3'], ['noticeSeen', '{}'], ['wakes', '[1,null]'], ['update', '{"day":5}'], ['settings', '{"location":"moon","passUntil":"soon","lastCallMin":99,"wakeBeforeMin":"x"}']]) {
     await page.evaluate(([key, v]) => { localStorage.clear(); localStorage.setItem('gl:' + key, v!); }, [k, x]);
     await page.reload();
-    await expect(page.locator('.answer.hot b')).toHaveText('7:43');
+    await screen(page, 'look');
     await settings(page, /^Battery/);
-    await btn(page, /^Today$/).click();
-    await page.locator('.brandbtn').click();
+    await tab(page, 'Today');
+    await openDays(page);
     await screen(page, 'days');
     await expect(page.locator('.app')).not.toContainText(/NaN|undefined/);
   }
   expect(bad).toEqual([]);
+});
+
+test('how each alert calls him is saved, sent to Android and can be tried', async ({ page }) => {
+  await open(page, '11:30');
+  await settings(page, /^Alerts/);
+  const of = (name: string) => page.getByRole('group', { name, exact: true });
+  const names = ['Get down', 'Leave home', 'Read the board', 'Your train is late', 'Was it easy?'];
+  for (const n of names) await expect(of(n).getByRole('button')).toHaveText(['Ring', 'Vibrate', 'Silent']);
+  await expect(of('Get down').getByRole('button', { name: 'Ring' })).toHaveAttribute('aria-pressed', 'true');
+  await of('Get down').getByRole('button', { name: 'Vibrate' }).click();
+  await of('Leave home').getByRole('button', { name: 'Ring' }).click();
+  await of('Read the board').getByRole('button', { name: 'Silent' }).click();
+  for (let i = 0; i < 3; i++) await btn(page, 'More, Digha Gaon').click();
+  for (let i = 0; i < 12; i++) if (await btn(page, 'More, Khandeshwar').isEnabled()) await btn(page, 'More, Khandeshwar').click();
+  await expect(btn(page, 'More, Khandeshwar')).toBeDisabled(); // 10 min at most
+  const want = { sounds: { down: 'vibrate', leave: 'ring', board: 'silent' }, downLead: { office: 5, home: 10 } };
+  expect(await stored(page, 'settings')).toMatchObject(want);
+  expect(await stored(page, 'watch')).toMatchObject(want);
+  for (const n of names) await btn(page, `Try: ${n}`).click();
+  expect((await log(page)).filter((x) => x[0] === 'testAlert').map((x) => x[1])).toEqual(['down', 'leave', 'board', 'late', 'ask']);
+  await page.reload();
+  await settings(page, /^Alerts/);
+  await expect(of('Read the board').getByRole('button', { name: 'Silent' })).toHaveAttribute('aria-pressed', 'true');
+  // "Get down" comes as early as he wants.
+  await until(page, '18:05');
+  await tab(page, 'Today');
+  await btn(page, 'I’m at Digha Gaon').click();
+  await btn(page, 'Go direct').click();
+  await until(page, '18:46');
+  await screen(page, 'down');
+  await expect(words(page)).toContainText('Khandeshwar is next, in 10 min.');
 });

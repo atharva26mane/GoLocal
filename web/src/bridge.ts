@@ -4,7 +4,7 @@ export interface Native {
   httpGet(reqId: string, url: string, timeoutMs: number): void;
   setWatch(json: string): void; setToday(json: string): void; syncTimetable(force: boolean): void;
   permissions(): string; request(which: 'notifications' | 'exactAlarms' | 'battery' | 'location' | 'locationAlways'): void;
-  testAlert(): void; openUrl(url: string): void; systemBars(dark: boolean): void; vibrate(ms: number): void;
+  testAlert(id?: string): void; openUrl(url: string): void; systemBars(dark: boolean): void; vibrate(ms: number): void;
   version(): string; pinWidget(): boolean; exit(): void;
   locate(reqId: string): void; leftHome(): void; setReminder(json: string): void;
   saveFile(name: string, json: string): void; openFile(): void; checkUpdate(): void; installUpdate(): void;
@@ -41,7 +41,7 @@ const web: Native = {
   setToday(j) { log('today', j); if (j) localStorage.setItem('gl:today', j); else localStorage.removeItem('gl:today'); },
   syncTimetable(f) { log('sync', f); setTimeout(() => window.__golocal!.event('timetable', '{"ok":false,"error":"offline"}'), 50); },
   permissions: () => JSON.stringify(window.__mock?.permissions ?? { notifications: true, exactAlarms: true, battery: true }),
-  request: (w) => log('request', w), testAlert: () => log('testAlert'), openUrl: (u) => { log('openUrl', u); },
+  request: (w) => log('request', w), testAlert: (id) => log("testAlert", id), openUrl: (u) => { log('openUrl', u); },
   systemBars: (d) => log('bars', d), vibrate: (m) => log('vibrate', m), version: () => 'web', pinWidget: () => false, exit: () => log('exit'),
   locate(id) { log('locate'); const p = window.__mock?.place?.() ?? { ok: false, why: 'off' }; setTimeout(() => window.__golocal!.place(id, JSON.stringify(p)), 10); },
   leftHome: () => log('leftHome'), setReminder: (j) => { log('reminder', j); if (j) localStorage.setItem('gl:remind', j); else localStorage.removeItem('gl:remind'); },

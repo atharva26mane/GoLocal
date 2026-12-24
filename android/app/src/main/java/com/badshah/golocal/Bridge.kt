@@ -7,10 +7,10 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.webkit.JavascriptInterface
-import com.badshah.golocal.logic.Alert
 import com.badshah.golocal.logic.Json
 import com.badshah.golocal.logic.Reminder
-import com.badshah.golocal.logic.WatchEngine
+import com.badshah.golocal.logic.Sounds
+import com.badshah.golocal.logic.TapBox
 import com.badshah.golocal.logic.Watches
 import java.io.IOException
 import java.time.LocalDate
@@ -25,7 +25,7 @@ internal class Bridge(private val activity: MainActivity) {
     private val store = Phone.store(app)
 
     @JavascriptInterface
-    fun get(key: String?): String? = key?.let { store.get(it) }
+    fun get(key: String?): String? = if (key == TapBox.KEY) Phone.taps(app).give() else key?.let { store.get(it) }
 
     @JavascriptInterface
     fun set(key: String?, json: String?) {
@@ -34,6 +34,8 @@ internal class Bridge(private val activity: MainActivity) {
             Phone.TODAY -> setToday(json)
             Watches.WEEK, Watches.OLD -> setWatch(json)
             Reminder.KEY -> setReminder(json)
+            // Only what the page has read goes. A button that he pressed since then stays.
+            TapBox.KEY -> Phone.taps(app).put(json)
             else -> {
                 store.set(key, json)
                 if (key == Phone.TIMETABLE) Phone.inBackground { Alarms.reschedule(app) }
@@ -50,6 +52,7 @@ internal class Bridge(private val activity: MainActivity) {
         NET.execute {
             val reply = Phone.http.text(url ?: "", timeoutMs.coerceIn(1_000, 60_000))
             activity.answer(reqId, reply.status, reply.body)
+            if (url != null) Phone.inBackground { AlertRunner(app).pageHeard(url, reply) }
         }
     }
 
@@ -96,10 +99,16 @@ internal class Bridge(private val activity: MainActivity) {
 
     @JavascriptInterface
     fun testAlert() {
+        testAlert(Sounds.LEAVE)
+    }
+
+    /** Shows this alert as he has chosen it a moment ago. [id]: leave, board, down, late or ask. */
+    @JavascriptInterface
+    fun testAlert(id: String?) {
         val engine = Phone.engine(app)
-        val first = engine.legsFor(engine.routine, LocalDate.now()).firstOrNull()
-        val words = first?.let { WatchEngine.leaveAlert(it.copy(runs = true)).text } ?: "Catch the 7:23 to Panvel, platform 1."
-        Notifier.test(app, Alert(Alert.Kind.LEAVE, "Leave home now", "$words This is a test.", "main", 0), engine.vibrate)
+        val alert = engine.sample(id ?: Sounds.LEAVE, LocalDate.now())
+        val chosen = Sounds.parse(Json.obj(store.get("settings"))?.get("sounds"))
+        Notifier.test(app, alert, if (chosen == null) engine.voice(alert.kind) else Sounds.voice(chosen, true, alert.kind.sound))
     }
 
     @JavascriptInterface

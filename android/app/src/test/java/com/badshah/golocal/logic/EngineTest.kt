@@ -326,14 +326,16 @@ class EngineTest {
     fun theStepsOfAMorning() {
         val e = engine()
         assertNull("not before the leave alert", e.step(at(7, 9), 0L, fresh))
-        assertEquals(listOf("7:23 to Panvel, platform 1", "Khandeshwar. Timetable only", "7:23"), e.shown(at(7, 10)))
-        assertEquals(listOf("7:23 to Panvel, platform 1", "Khandeshwar. On time", "7:23"), e.shown(at(7, 15), seen(first, 0, at(7, 15))))
-        assertEquals(listOf("7:27 to Panvel, platform 1", "Khandeshwar. 4 min late", "7:27"), e.shown(at(7, 24), seen(first, 4, at(7, 21))))
-        assertEquals(listOf("Get down at Panvel 7:28", "Then 7:43 to Thane, look at the indicator", "7:28"), e.shown(at(7, 23)))
-        assertEquals(listOf("Get down at Panvel 7:40", "You would miss the 7:43. Tap to choose another way.", "7:40"), e.shown(at(7, 36), seen(first, 12, at(7, 33))))
-        assertEquals(listOf("7:43 to Thane, starts at Panvel", "Look at the indicator", "7:43"), e.shown(at(7, 28)))
-        assertEquals(listOf("Get down at Digha Gaon 8:31", "Office 8:41", "8:31"), e.shown(at(7, 43)))
-        assertEquals(listOf("Get down at Digha Gaon 8:35", "Office 8:45. 4 min late", "8:35"), e.shown(at(7, 50), seen(main, 4, at(7, 39))))
+        assertEquals(listOf("LEAVE for the 7:23", "To Panvel, platform 1. Timetable only", "7:23"), e.shown(at(7, 10)))
+        assertEquals(listOf("LEAVE for the 7:23", "To Panvel, platform 1. On time", "7:23"), e.shown(at(7, 15), seen(first, 0, at(7, 15))))
+        assertEquals("he must be there now", listOf("WAIT 7:23", "To Panvel, platform 1. Timetable only", "7:23"), e.shown(at(7, 18)))
+        assertEquals(listOf("WAIT 7:27", "To Panvel, platform 1. 4 min late", "7:27"), e.shown(at(7, 24), seen(first, 4, at(7, 21))))
+        assertEquals(listOf("STAY 7:28", "Until Panvel. Then switch to the 7:43", "7:28"), e.shown(at(7, 23)))
+        assertEquals(listOf("STAY 7:40", "You would miss the 7:43. Tap to choose another way.", "7:40"), e.shown(at(7, 36), seen(first, 12, at(7, 33))))
+        assertEquals("choose", e.step(at(7, 36), ms(at(7, 36)), seen(first, 12, at(7, 33)))!!.screen)
+        assertEquals(listOf("SWITCH 7:43", "Panvel: Thane train, look at the indicator", "7:43"), e.shown(at(7, 28)))
+        assertEquals(listOf("STAY 8:31", "Until Digha Gaon. Office 8:41", "8:31"), e.shown(at(7, 43)))
+        assertEquals(listOf("STAY 8:35", "Until Digha Gaon. Office 8:45. 4 min late", "8:35"), e.shown(at(7, 50), seen(main, 4, at(7, 39))))
         assertNull(e.step(at(8, 32), 0L, fresh))
         val note = e.step(at(7, 12), 0L, fresh)!!
         assertEquals("the clock runs to the departure", 443, note.until)
@@ -345,17 +347,17 @@ class EngineTest {
     @Test
     fun aLostChangeLeavesNoWrongStep() {
         val late = fresh.copy(seen = mapOf(first.tripId to AlertState.Seen(20, 0L)))
-        assertEquals("Get down at Panvel 7:48", engine().step(at(7, 44), 0L, late)!!.title)
+        assertEquals("STAY 7:48", engine().step(at(7, 44), 0L, late)!!.title)
         assertNull(engine().step(at(7, 48), 0L, late))
     }
 
     @Test
     fun theStepsOfAnEvening() {
         val e = engine(evening)
-        assertEquals(listOf("6:19 to Thane, platform 3", "Digha Gaon. Timetable only", "6:19"), e.shown(at(18, 1)))
-        assertEquals(listOf("Get down at Thane 6:25", "Then 6:34 to Panvel, look at the indicator", "6:25"), e.shown(at(18, 20)))
-        assertEquals(listOf("6:34 to Panvel, starts at Thane", "Look at the indicator", "6:34"), e.shown(at(18, 25)))
-        assertEquals(listOf("Get down at Khandeshwar 7:21", "Home 7:26", "7:21"), e.shown(at(18, 40)))
+        assertEquals(listOf("WAIT 6:19", "To Thane, platform 3. Timetable only", "6:19"), e.shown(at(18, 1)))
+        assertEquals(listOf("STAY 6:25", "Until Thane. Then switch to the 6:34", "6:25"), e.shown(at(18, 20)))
+        assertEquals(listOf("SWITCH 6:34", "Thane: Panvel train, look at the indicator", "6:34"), e.shown(at(18, 25)))
+        assertEquals(listOf("STAY 7:21", "Until Khandeshwar. Home 7:26", "7:21"), e.shown(at(18, 40)))
         assertNull(e.step(at(17, 0), 0L, fresh))
         assertNull(engine(evening, today = TodayOverride(wed, false)).step(at(18, 20), 0L, fresh))
         assertNull(engine(evening.copy(lockStep = false)).step(at(18, 20), 0L, fresh))
@@ -412,7 +414,7 @@ class EngineTest {
         assertEquals("still", end.place!!.result)
         assertNull(e.step(at(7, 48), 0L, end.state))
         assertEquals("nothing more today", wed.plusDays(1), e.plan(at(7, 48), end.state).check!!.toLocalDate())
-        assertNotNull("I'm on it", e.step(at(7, 48), 0L, e.onIt(end.state)))
+        assertNotNull("I'm on it", e.step(at(7, 48), 0L, e.onIt(end.state, main.tripId)))
         assertNotNull(e.step(at(7, 48), 0L, e.look(at(7, 47), still.state, home, listOf(still.place!!.copy(answer = "on"))).state))
     }
 
@@ -456,9 +458,10 @@ class EngineTest {
         val s = AlertState(
             wed, true, true, true, "a", 441, 2, true, "Harbour line 12 min late", mapOf("a" to 5), setOf("a"), mapOf("a" to AlertState.Seen(5, 9L)),
             setOf("b"), setOf("c"), setOf("d"), "KLMG", "office:a+b", "home", "office|x", 77L, wed.minusDays(1),
+            setOf("left", "on:a"), "b", "b", 503, 1, "office|y",
         )
         assertEquals(s, AlertState.parse(s.toJson(), wed))
-        assertEquals(AlertState(wed.plusDays(1), quietUntil = 77L, healthSaid = wed.minusDays(1)), AlertState.parse(s.toJson(), wed.plusDays(1)))
+        assertEquals(AlertState(wed.plusDays(1), quietUntil = 77L, healthSaid = wed.minusDays(1), widgetShown = "office|y"), AlertState.parse(s.toJson(), wed.plusDays(1)))
         assertEquals("the file of version 1", AlertState(wed, leaveDone = true), AlertState.parse("{\"date\":\"2026-12-23\",\"leaveDone\":true,\"told\":{},\"toldMissed\":[],\"seen\":{},\"quietUntil\":0}", wed))
         assertEquals(fresh, AlertState.parse("{", wed))
     }

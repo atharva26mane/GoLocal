@@ -7,6 +7,7 @@
         <exclude domain="file" path="kv/asked_notifications.json" />
         <exclude domain="file" path="kv/alert_state.json" />
         <exclude domain="file" path="kv/alarms.json" />
+        <exclude domain="file" path="kv/answers.json" />
         <exclude domain="file" path="kv/seed_version.json" />
         <exclude domain="file" path="kv/update.json" />
         <exclude domain="file" path="kv/update_file.json" />
@@ -17,6 +18,7 @@
         <exclude domain="file" path="kv/asked_notifications.json" />
         <exclude domain="file" path="kv/alert_state.json" />
         <exclude domain="file" path="kv/alarms.json" />
+        <exclude domain="file" path="kv/answers.json" />
         <exclude domain="file" path="kv/seed_version.json" />
         <exclude domain="file" path="kv/update.json" />
         <exclude domain="file" path="kv/update_file.json" />

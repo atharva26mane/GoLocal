@@ -7,6 +7,8 @@ import { crowdName } from './parts.tsx';
 import { cap, lateText, mins, shortDate } from './text.ts';
 
 const seatText = (r: TripRecord) => (r.seat === 'seat' ? 'Seat' : r.seat === 'standing' ? 'Standing' : null);
+/** "Seat from Nerul", "Stood 24 min": the short fact for the list. */
+const seatLong = (r: TripRecord) => (r.seat === 'seat' && r.seatAt && r.seatAt !== r.mainFrom ? `Seat from ${stationName(r.seatAt)}` : r.seat === 'standing' && r.stood ? `Stood ${mins(r.stood)}` : seatText(r));
 const place = (r: TripRecord) => `${r.dir === 'office' ? 'Office' : 'Home'} ${fmt(r.reachedAt)}`;
 
 export function Trips() {
@@ -39,7 +41,7 @@ export function Trips() {
             {d.list.map((t) => (
               <button type="button" className="trip" key={t.id} onClick={() => openSheet({ name: 'trip', id: t.id })}>
                 <span>{fmt(t.mainDep)} from {stationName(t.mainFrom)}
-                  <small>{seatText(t) && `${seatText(t)}, `}<b className={t.delayMin > 0 ? 'late' : undefined}>{seatText(t) ? (t.delayMin > 0 ? lateText(t.delayMin) : 'On time') : cap(lateText(t.delayMin))}</b></small>
+                  <small>{seatText(t) && `${seatLong(t)}, `}<b className={t.delayMin > 0 ? 'late' : undefined}>{seatText(t) ? (t.delayMin > 0 ? lateText(t.delayMin) : 'On time') : cap(lateText(t.delayMin))}</b>{t.overshot && <b className="late">, missed the stop</b>}</small>
                 </span>
                 <span>{place(t)}</span>
               </button>
@@ -75,9 +77,11 @@ export function TripSheet({ id }: { id: string }) {
     ...t.trains.map((x, i): [string, string] => [t.trains.length > 1 ? (i ? 'Second train' : 'First train') : 'Train', `${fmt(x.dep)} from ${stationName(x.from)}`]),
     ['Train was', lateText(t.delayMin)],
     ['Reached', place(t)],
-    ['Seat', seatText(t) ? `${seatText(t)}${t.seatAt && t.seatAt !== t.mainFrom ? ` from ${stationName(t.seatAt)}` : ''}` : 'Not answered'],
-    ...(t.stood ? [['Stood', mins(t.stood)] as [string, string]] : []),
+    ['Seat', t.seat === 'seat' && t.seatAt ? (t.seatAt === t.mainFrom ? 'From the start' : `Got it at ${stationName(t.seatAt)}`) : seatText(t) ?? 'Not answered'],
+    ...(t.stood != null && t.seat ? [['You stood', t.stood ? mins(t.stood) : 'Not at all'] as [string, string]] : []),
     ...(t.out ? [['Getting down', { easy: 'Easy', push: 'Had to push', stuck: 'Could not get down' }[t.out]] as [string, string]] : []),
+    ...(t.overshot ? [['Missed your stop', stationName(t.overshot)] as [string, string]] : []),
+    ...(t.downs?.length ? [['Many got down at', t.downs.map((c) => stationName(c)).join(', ')] as [string, string]] : []),
     ...(mid && t.kind === 'seat' ? [[`At ${mid}`, t.sameTrain === 'same' ? 'Same train' : t.sameTrain === 'changed' ? 'Changed train' : 'Not answered'] as [string, string]] : []),
     ...(t.became ? [['First train went on to', `${stationName(t.became.to)}${t.became.dep == null ? '' : ` ${fmt(t.became.dep)}`}`] as [string, string]] : []),
     ...(t.pf ? [[`Platform of the ${fmt(t.mainDep)}`, t.pf] as [string, string]] : []),

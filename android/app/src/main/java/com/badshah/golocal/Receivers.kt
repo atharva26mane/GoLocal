@@ -6,32 +6,41 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import com.badshah.golocal.logic.Alert
 import com.badshah.golocal.logic.Json
 import com.badshah.golocal.logic.KvStore
 import com.badshah.golocal.logic.NextLeave
+import com.badshah.golocal.logic.Sound
+import com.badshah.golocal.logic.Voice
+import com.badshah.golocal.logic.Wake
 import com.badshah.golocal.logic.flag
 import com.badshah.golocal.logic.long
 import com.badshah.golocal.logic.text
 import java.io.File
 import java.time.ZoneId
+import java.util.concurrent.Executor
 
 /** Our own alarms. Not exported: only this app can send them. */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
+        val id = intent.getIntExtra(Alarms.EXTRA_ID, 0)
+        val alert = Alert.parse(intent.getStringExtra(Alarms.EXTRA_ALERT))
         finishLater(context, if (action == Alarms.DAY) DAY_AWAKE_MS else AWAKE_MS) { app ->
             when (action) {
                 Alarms.LEAVE -> AlertRunner(app, outside = { Outside.ask(app, it, Outside.SHORT_LIMIT_MS) }).wake()
                 Alarms.CHECK -> AlertRunner(app).wake()
                 Alarms.DAY -> AlertRunner(app).day()
                 Alarms.REMIND -> AlertRunner(app).remind()
-                // Comes when the phone is awake anyway, so it is no wake-up and is not in the log.
-                Alarms.WIDGET -> {
-                    SwitchWidget.refresh(app)
-                    Alarms.reschedule(app)
+                Alarms.HUSH -> if (alert != null) {
+                    val began = SystemClock.elapsedRealtime()
+                    Notifier.hush(app, id, alert)
+                    WakeLog.add(app, Wake.STEP, 0, began)
                 }
+                // Comes when the phone is awake anyway, so it is no wake-up and is not in the log.
+                Alarms.WIDGET -> AlertRunner(app).widget()
             }
         }
     }
@@ -42,17 +51,24 @@ class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         val tripId = intent.getStringExtra(MainActivity.EXTRA_TRIP)
-        finishLater(context) { app ->
+        val what = intent.getStringExtra(EXTRA_WHAT)
+        val from = intent.getIntExtra(EXTRA_FROM, 0)
+        finishLater(context, worker = Phone.buttons) { app ->
             when (action) {
-                LEFT_HOME -> AlertRunner(app).leftHome()
+                ANSWER -> if (what != null) AlertRunner(app).told(what, tripId, from)
                 LEAVE_TODAY -> Today.switch(app, false)
                 ON_IT -> if (tripId != null) AlertRunner(app).onIt(tripId)
+                STOP -> Notifier.cancel(app, from)
             }
         }
     }
 
     companion object {
-        const val LEFT_HOME = "com.badshah.golocal.action.LEFT_HOME"
+        /** One of the answers in [com.badshah.golocal.logic.Tap]. */
+        const val ANSWER = "com.badshah.golocal.action.ANSWER"
+        const val STOP = "com.badshah.golocal.action.STOP"
+        const val EXTRA_WHAT = "what"
+        const val EXTRA_FROM = "from"
         const val LEAVE_TODAY = "com.badshah.golocal.action.LEAVE_TODAY"
         const val ON_IT = "com.badshah.golocal.action.ON_IT"
     }
@@ -95,7 +111,8 @@ class LockedReceiver : BroadcastReceiver() {
         if (now >= until) return
         if (intent.action == RING) {
             val alert = Alert(Alert.Kind.LEAVE, saved.text("title") ?: return, saved.text("text") ?: return, "main", 0)
-            if (now >= at - 30_000L) Notifier.post(context, alert, saved.flag("vibrate") != false, buttons = false)
+            val voice = Voice(Sound.of(saved.text("sound")), saved.flag("vibrate") != false)
+            if (now >= at - 30_000L) Notifier.post(context, alert, voice, open = false)
         } else if (intent.action == Intent.ACTION_LOCKED_BOOT_COMPLETED) {
             val ring = PendingIntent.getBroadcast(context, 0, ring(context), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val manager = context.getSystemService(AlarmManager::class.java)
@@ -132,7 +149,8 @@ class LockedReceiver : BroadcastReceiver() {
                 linkedMapOf(
                     "at" to next.at.atZone(zone).toInstant().toEpochMilli(),
                     "until" to next.until.atZone(zone).toInstant().toEpochMilli(),
-                    "title" to next.alert.title, "text" to next.alert.text, "vibrate" to next.vibrate,
+                    "title" to next.alert.title, "text" to next.alert.text,
+                    "sound" to next.voice.sound?.id, "vibrate" to next.voice.vibrate,
                 ),
             )
             if (store.get(KEY) != json) store.set(KEY, json)
@@ -146,14 +164,14 @@ private const val AWAKE_MS = 20_000L
 private const val DAY_AWAKE_MS = 45_000L
 
 /** Does the work on another thread and keeps the phone awake for it, [awakeMs] at most. */
-internal fun BroadcastReceiver.finishLater(context: Context, awakeMs: Long = AWAKE_MS, work: (Context) -> Unit) {
+internal fun BroadcastReceiver.finishLater(context: Context, awakeMs: Long = AWAKE_MS, worker: Executor = Phone.background, work: (Context) -> Unit) {
     val app = context.applicationContext
     // Null when the test calls onReceive by itself, without a real broadcast.
     val result: BroadcastReceiver.PendingResult? = goAsync()
     val lock = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "golocal:alarm")
     lock.setReferenceCounted(false)
     lock.acquire(awakeMs)
-    Phone.background.execute {
+    worker.execute {
         try {
             work(app)
         } catch (e: Exception) {

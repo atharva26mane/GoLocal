@@ -10,7 +10,8 @@ import { edit, FULL, shift } from '../core/testkit.ts';
 
 type Store = typeof import('./store.ts');
 type Actions = typeof import('./actions.ts');
-interface App { st: Store; act: Actions }
+type Taps = typeof import('./now.ts');
+interface App { st: Store; act: Actions; tap: Taps }
 
 /** The phone: what is saved, and what Android was told. */
 const disk = new Map<string, string>();
@@ -34,9 +35,10 @@ const clock = (date: string, min: number) => vi.setSystemTime(epochOf(date, min)
 /** A fresh start of the app: only what is on the disk survives. */
 async function start(): Promise<App> {
   vi.resetModules();
-  const st = await import('./store.ts'), act = await import('./actions.ts');
+  const st = await import('./store.ts'), act = await import('./actions.ts'), tap = await import('./now.ts');
+  tap.applyAnswers();
   st.commit({});
-  return { st, act };
+  return { st, act, tap };
 }
 
 beforeEach(() => { disk.clear(); told = null; vi.useFakeTimers(); vi.stubGlobal('window', { GoLocalNative: phone }); });
@@ -95,9 +97,38 @@ function anyTrain(tt: Timetable, date: string, from: string, to: string, at: num
   });
 }
 
+const SCREENS = ['leave', 'ways', 'walk', 'wait', 'look', 'ride', 'hop', 'next', 'platform', 'unsure', 'ask', 'stand', 'near', 'seat', 'sit', 'down', 'stuck', 'done'];
+const seen = new Map<string, number>();
+/** The new screens: always exactly one, about a train of the plan, and every way it offers can be caught. */
+function checkScreen(app: App) {
+  const s = app.st.getState(), t = app.st.tripOf(s);
+  if (t) {
+    const n = app.tap.nowOf(s, t), info = { now: s.now, n, x: t.session };
+    if (!SCREENS.includes(n.id) || !t.option.legs[n.leg] || !Number.isFinite(n.stopsLeft) || (n.nextStop && !Number.isFinite(n.nextStop.time))) fail('no screen', info);
+    seen.set(n.id, (seen.get(n.id) ?? 0) + 1);
+    if (t.session.stuck && !t.session.done && n.id !== 'stuck') fail('he could not get down, and the screen shows something else', info);
+    if (t.option.legs.length < 2 && ['look', 'ride', 'hop', 'next', 'platform'].includes(n.id)) fail('a change on a way without one', info);
+    if (n.id === 'down' && t.ev.reachStation - s.now > Math.max(4, s.settings.downLead[t.option.dir])) fail('get down too early', info);
+    if (['sit', 'stand', 'near', 'seat', 'ask'].includes(n.id) && t.ev.reachStation - s.now <= s.settings.downLead[t.option.dir]) fail('get down is missing', info);
+    if (t.session.stuck?.option) { const o = t.session.stuck.option; if (o.legs.length > 3 || o.legs.some((l, i) => i > 0 && l.dep - o.legs[i - 1]!.arr < 4) || o.legs[0]!.dep < Math.min(t.session.stuck.arr, s.now)) fail('way back', info); }
+    app.tap.earlierOf(s, t); app.tap.asksDowns(s, t); app.tap.patternOf(s, t);
+  }
+  const x = s.session;
+  if (x && !x.done && !x.off) {
+    const list = app.tap.waysOf(s), walking = x.dir === 'home' && !x.said?.includes('at:DIGH') && !x.here && !x.from && s.now < x.startedAt + s.settings.digToOfficeMin + 3 ? x.startedAt + s.settings.digToOfficeMin + 3 : s.now;
+    if (new Set(list.map((w) => w.id)).size !== list.length) fail('a way twice', list);
+    for (const w of list) {
+      catchable(`way ${w.id}`, w.option, s, x.stuck ? 0 : walking);
+      if (w.next) catchable(`next of ${w.id}`, w.next, s, walking);
+      if (w.option.legs.some((l) => s.ac.includes(l.tripId) || x.missed.includes(l.tripId))) fail('a way with an AC train or a missed one', w);
+    }
+  }
+}
+
 function check(app: App, schedule: { offNow: boolean }) {
   const s = app.st.getState(), x = s.session, t = app.st.tripOf(s);
   if (x && x.date !== s.date) fail('a trip of another day', x);
+  checkScreen(app);
   const running = !schedule.offNow && !!x && !x.done;
   if (x && !x.done && !!x.off !== schedule.offNow) fail('the trip does not know that the schedule is off', x);
   if (t) {
@@ -110,7 +141,7 @@ function check(app: App, schedule: { offNow: boolean }) {
     const walk = t.option.dir === 'office' ? s.settings.digToOfficeMin : s.settings.homeWalkMin;
     if (t.ev.reachPlace !== last.arr + e.delay + walk || steps[steps.length - 1]!.time !== t.ev.reachPlace) fail('time at the end does not fit the trains', { ...info, option: t.option });
     if (running && t.phase === 'done') fail('over, but not marked as done', info);
-    if (running && !x.needChoice && x.keep !== t.option.id && (t.phase === 'before' || t.phase === 'board1' || t.phase === 'ride1' || t.phase === 'change') && t.ev.broken) fail('broken change without a question', info);
+    if (running && !x.stuck && !x.needChoice && x.keep !== t.option.id && (t.phase === 'before' || t.phase === 'board1' || t.phase === 'ride1' || t.phase === 'change') && t.ev.broken) fail('broken change without a question', info);
   }
   if (running) {
     const home = x.dir === 'home', walking = home && !x.said?.includes('at:DIGH') && s.now < x.startedAt + s.settings.digToOfficeMin + 3 ? x.startedAt + s.settings.digToOfficeMin + 3 : s.now;
@@ -219,6 +250,24 @@ async function day(r: Random, date: string, base: Timetable) {
           else if (t.stage === 'ride2') r.pick([() => sayIt(`on:${z.tripId}`), () => act('crowd', () => app.act.tellCrowd(r.pick([1, 2, 3, 4]))), () => act('seat now', () => app.act.gotSeatNow()), () => s.now > t.ev.reachStation - 5 && sayIt(`off:${z.tripId}`)])();
           else if (t.stage === 'last') { if (r.chance(0.6)) act('out', () => app.act.tellOut(r.pick(['easy', 'push', 'stuck']))); else sayIt('there'); }
         }
+        // The new screens: he taps what the screen of this minute offers, or takes a rare way through Help.
+        if (t && app.st.getState().session === x && r.chance(0.12)) {
+          const T = app.tap, n = T.nowOf(s, t), tapIt = (name: string, f: () => void) => act(`${n.id}: ${name}`, f), dest = t.option.legs[n.leg]!.to;
+          const of: Partial<Record<typeof n.id, (() => void)[]>> = {
+            ways: [() => { const l = T.waysOf(s); if (l.length) tapIt('way', () => T.pickWay(r.pick(l).option)); }], walk: [() => tapIt('station', () => T.atStation())],
+            wait: [() => tapIt('on', () => T.gotOn(n.leg))], next: [() => tapIt('on', () => T.gotOn(n.leg))], unsure: [() => tapIt('on', () => T.gotOn(n.leg))],
+            look: [() => tapIt('mine', () => T.boardIsMine()), () => tapIt('other', () => T.boardIsOther())], platform: [() => tapIt('pf', () => T.platformWas(r.pick(['1', '3', null])))],
+            hop: [() => tapIt('off', () => T.gotDown()), () => tapIt('could not', () => T.couldNotGetDown())], ask: [() => tapIt('sits', () => T.sits()), () => tapIt('stands', () => T.stands())],
+            stand: [() => tapIt('seat', () => T.gotSeat()), () => tapIt('bag', () => T.toggleBag())], near: [() => tapIt('not yet', () => T.stands())],
+            seat: [() => tapIt('at', () => T.seatWasAt(r.pick(['NEU', 'TAPG', 'JNJ']))), () => tapIt('ok', () => T.seatDone())], sit: [() => tapIt('crowd', () => app.act.tellCrowd(2))],
+            down: [() => tapIt('off', () => T.gotDown()), () => tapIt('could not', () => T.couldNotGetDown())], stuck: [() => tapIt('out', () => T.outThere())],
+            done: [() => tapIt('easy', () => T.outWas(r.pick(['easy', 'push']))), () => tapIt('earlier', () => T.ringEarlier(r.chance(0.5))), () => tapIt('downs', () => T.saveDowns(r.pick([[], ['NEU'], ['TAPG', 'NEU']])))],
+          };
+          if (r.chance(0.05)) act('AC', () => T.isAC(r.int(0, t.option.legs.length - 1)));
+          else if (r.chance(0.05)) act('platform', () => T.platformIsNow('4'));
+          else if (r.chance(0.05)) act('ends', () => T.endsAt(r.pick(['NEU', 'TAPG', 'BEPR', 'JNJ', 'VSH', dest])));
+          else if (of[n.id]) r.pick(of[n.id]!)();
+        }
         if (r.chance(0.02)) act('seat', () => app.act.answerSeat(r.pick(['seat', 'standing'])));
       }
       if (r.chance(0.01) && app.st.getState().snack?.undo) act('undo', () => app.act.undo());
@@ -249,4 +298,6 @@ describe('days at random', () => {
     }
     expect(trips).toBeGreaterThan(DAYS / 5);
   }, 60000 + DAYS * 5000);
+  // 'near' needs three trips with a seat at the same station in the same train: see now.test.ts.
+  it('these days have shown every screen', () => { expect(SCREENS.filter((x) => x !== 'near' && !seen.has(x))).toEqual([]); });
 });

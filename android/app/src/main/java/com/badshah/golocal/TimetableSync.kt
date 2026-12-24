@@ -90,7 +90,7 @@ internal class TimetableSync(private val context: Context) {
         if (!store.set(Phone.TIMETABLE, fresh.toJson())) throw IOException("The timetable could not be saved")
         store.set(Phone.SYNC, log.ok(now, fresh.etag, changes).toJson())
         Alarms.reschedule(context)
-        if (engine.alerts) TimetableDiff.alert(changes)?.let { Notifier.post(context, it, engine.vibrate) }
+        if (engine.alerts) TimetableDiff.alert(changes)?.let { Notifier.post(context, it, engine.voice(it.kind)) }
         return Outcome(true, true, changes, null)
     }
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { fmt, localDate, mapsUrl, passText, stationName, usualPlan, type Backup, type Settings as Prefs, type Wake } from '../core/index.ts';
+import '../styles/more.css';
+import { fmt, localDate, mapsUrl, passText, stationName, usualPlan, type AlertId, type Backup, type Settings as Prefs, type Sound, type Wake } from '../core/index.ts';
 import { isAndroid, native } from '../bridge.ts';
 import { closeSheet, goBack, installUpdate, lookForUpdate, openPage, openSheet, pickBackup, restore, saveBackup, say, setPass, setSetting, updateTimetable } from '../state/actions.ts';
 import { LIMITS, readWakes } from '../state/saved.ts';
@@ -92,19 +93,57 @@ export function WorksPage() {
   );
 }
 
-const sendTest = () => {
+const sendTest = (id?: AlertId) => {
   if (!getState().perms.notifications) { say('Alerts are not allowed yet. Tap Fix first.'); return; }
-  native().testAlert(); say('Test alert sent');
+  native().testAlert(id); say('Test alert sent');
 };
+const SOUNDS: { v: Sound; n: string }[] = [{ v: 'ring', n: 'Ring' }, { v: 'vibrate', n: 'Vibrate' }, { v: 'silent', n: 'Silent' }];
+const CALLS: { id: AlertId; name: string; colour: string; sub: (s: State) => string }[] = [
+  { id: 'down', name: 'Get down', colour: '#d4083c', sub: () => 'Minutes before your station' },
+  { id: 'leave', name: 'Leave home', colour: '#ffd21f', sub: (s) => fmt(firstDep(s) - s.settings.leaveLeadMin) },
+  { id: 'board', name: 'Read the board', colour: '#8a55f0', sub: () => 'When you reach the change' },
+  { id: 'late', name: 'Your train is late', colour: '#ff7a1a', sub: (s) => `When it is ${s.settings.lateAlertMin} min or more` },
+  { id: 'ask', name: 'Was it easy?', colour: '#ffffff', sub: () => 'Once, after you got down' },
+];
+/** Minutes before his station, one for each way: 2 to 10. */
+function Lead({ dir, to }: { dir: 'office' | 'home'; to: string }) {
+  const lead = useApp((s) => s.settings.downLead), v = lead[dir], put = (n: number) => setSetting('downLead', { ...lead, [dir]: n });
+  return (
+    <div className="leadrow"><span>{to}</span>
+      <div><button type="button" aria-label={`Less, ${to}`} disabled={v <= LEAD.min} onClick={() => put(v - 1)}><Sign /></button><output className="num" aria-live="polite">{mins(v)}</output>
+      <button type="button" aria-label={`More, ${to}`} disabled={v >= LEAD.max} onClick={() => put(v + 1)}><Sign plus /></button></div></div>
+  );
+}
+const LEAD = { min: 2, max: 10 };
+const Sign = ({ plus }: { plus?: boolean }) => <svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d={plus ? 'M4 11h14M11 4v14' : 'M4 11h14'} /></svg>;
 export function AlertsPage() {
-  const s = useApp((x) => x), { settings: p, perms } = s;
+  const s = useApp((x) => x), { settings: p, perms } = s, broken = !(perms.notifications && perms.exactAlarms && perms.battery);
+  const allowed = (
+    <>
+      <h2 className="sec">Allowed on this phone</h2>
+      <ul className="group">
+        <Perm label="Notifications" sub="For every alert" good={perms.notifications} which="notifications" />
+        <Perm label="Exact alarms" sub="So alerts ring on time" good={perms.exactAlarms} which="exactAlarms" />
+        <Perm label="Run in background" sub="So the phone does not stop alerts" good={perms.battery} which="battery" />
+      </ul>
+    </>
+  );
   return (
     <>
       <Title title="Alerts" onBack={goBack} />
-      <ul className="group">
-        <SwitchRow label="Alerts" on={p.alerts} onChange={(v) => setSetting('alerts', v)} />
-        <SwitchRow label="Vibration" on={p.vibrate} onChange={(v) => { setSetting('vibrate', v); if (v) native().vibrate(10); }} />
-      </ul>
+      <ul className="group"><SwitchRow label="Alerts" sub={p.alerts ? undefined : 'Off. Nothing calls you'} on={p.alerts} onChange={(v) => setSetting('alerts', v)} /></ul>
+      {broken && allowed}
+      <h2 className="calls-title">How should it call you?</h2>
+      <div className={`calls${p.alerts ? '' : ' quiet'}`}>
+        {CALLS.map((c) => (
+          <section className="call" key={c.id}>
+            <div className="who"><i aria-hidden="true" style={{ background: c.colour }} /><h2>{c.name}<small className="num">{c.sub(s)}</small></h2>
+              <button type="button" className="try" aria-label={`Try: ${c.name}`} onClick={() => sendTest(c.id)}>Try</button></div>
+            <Seg label={c.name} value={p.sounds[c.id]} options={SOUNDS} onChange={(v) => setSetting('sounds', { ...p.sounds, [c.id]: v })} />
+            {c.id === 'down' && <div><Lead dir="office" to="Digha Gaon" /><Lead dir="home" to="Khandeshwar" /></div>}
+          </section>
+        ))}
+      </div>
       <h2 className="sec">Morning</h2>
       <ul className="group">
         <Row label="Leave home" value={fmt(firstDep(s) - p.leaveLeadMin)} onClick={edit('leaveLeadMin')} />
@@ -116,14 +155,10 @@ export function AlertsPage() {
         <li><div className="srow"><span>My train is late by</span>
           <Seg label="My train is late by" value={p.lateAlertMin} onChange={(v) => setSetting('lateAlertMin', v)} options={[{ v: 5, n: '5 min' }, { v: 10, n: '10 min' }]} /></div></li>
         <SwitchRow label="Lock screen step" sub="Your next step, silent, only during a trip" on={p.lockStep} onChange={(v) => setSetting('lockStep', v)} />
+        <SwitchRow label="Vibration" sub="A short buzz when you tap" on={p.vibrate} onChange={(v) => { setSetting('vibrate', v); if (v) native().vibrate(10); }} />
       </ul>
-      <h2 className="sec">Allowed on this phone</h2>
-      <ul className="group">
-        <Perm label="Notifications" sub="For every alert" good={perms.notifications} which="notifications" />
-        <Perm label="Exact alarms" sub="So alerts ring on time" good={perms.exactAlarms} which="exactAlarms" />
-        <Perm label="Run in background" sub="So the phone does not stop alerts" good={perms.battery} which="battery" />
-      </ul>
-      <ul className="group gap"><Row label="Send a test alert" value="Send" onClick={sendTest} /></ul>
+      {!broken && allowed}
+      <ul className="group gap"><Row label="Send a test alert" value="Send" onClick={() => sendTest()} /></ul>
     </>
   );
 }
@@ -306,7 +341,7 @@ export function CheckPage() {
       <ul className="group">
         <NavRow label="Check live trains" sub="Trains running now" onClick={open('live')} />
         <NavRow label="Try another time" sub="See any screen without waiting" onClick={open('test')} />
-        <Row label="Send a test alert" value="Send" onClick={sendTest} />
+        <Row label="Send a test alert" value="Send" onClick={() => sendTest()} />
       </ul>
     </>
   );

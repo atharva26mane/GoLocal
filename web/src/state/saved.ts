@@ -3,8 +3,8 @@
  * that no screen has to check it again: one bad row must never stop the app.
  */
 import {
-  defaultSettings, notesOf, seedTimetable,
-  type Contact, type DayMark, type Days, type Health, type PlaceCheck, type Reminder, type Settings, type Timetable, type TodayOverride, type TripRecord, type Wake,
+  defaultSettings, downLeadOf, notesOf, soundsOf, seedTimetable,
+  type Answer, type Contact, type DayMark, type Days, type Health, type PlaceCheck, type Reminder, type Settings, type Timetable, type TodayOverride, type TripRecord, type Wake,
 } from '../core/index.ts';
 import { load } from '../bridge.ts';
 import type { Learn, Session, Sync, Update } from './store.ts';
@@ -31,6 +31,12 @@ export function readSession(): Session | null {
   const o = x.option, leg = (l: Json) => str(l.tripId) && !!l.tripId && str(l.from) && num(l.dep);
   if (o !== null && !(isObj(o) && isDir(o.dir) && num(o.reachPlace) && Array.isArray(o.legs) && o.legs.length > 0 && all(o.legs, (l) => leg(l) && str(l.to) && num(l.arr)))) return null;
   if (x.missedLegs !== undefined && !all(x.missedLegs, leg)) return null;
+  if (x.before !== undefined && !(isObj(x.before) && all(x.before.legs, leg))) delete x.before;
+  // Half of a missed stop is worse than none: then he goes on with the plan he had.
+  if (x.stuck !== undefined && !(isObj(x.stuck) && str(x.stuck.tripId) && str(x.stuck.at) && str(x.stuck.next) && num(x.stuck.arr) && o !== null && (x.stuck.option === null || (isObj(x.stuck.option) && Array.isArray(x.stuck.option.legs) && all(x.stuck.option.legs, leg))))) delete x.stuck;
+  if (x.overshot !== undefined && !(isObj(x.overshot) && str(x.overshot.at) && str(x.overshot.tripId))) delete x.overshot;
+  if (x.said !== undefined && !(Array.isArray(x.said) && x.said.every(str))) delete x.said;
+  if (x.downs !== undefined && !(Array.isArray(x.downs) && x.downs.every(str))) delete x.downs;
   return x as unknown as Session;
 }
 
@@ -47,7 +53,7 @@ export function readSettings(saved: unknown = read('settings')): Settings {
     const ok = k === 'theme' ? y === 'light' || y === 'dark' || y === 'phone' : k === 'lateAlertMin' ? y === 5 || y === 10
       : k === 'location' ? y === 'off' || y === 'open' || y === 'always' : k === 'passUntil' ? y === '' || isDate(y)
       : typeof y === typeof v && (typeof y !== 'number' || (num(y) && (!lim || (y >= lim.min && y <= lim.max))));
-    if (ok) out[k] = y;
+    if (k === 'sounds') out[k] = soundsOf(y); else if (k === 'downLead') out[k] = downLeadOf(y); else if (ok) out[k] = y;
   }
   return out as unknown as Settings;
 }
@@ -60,7 +66,7 @@ export function readTrips(): TripRecord[] {
   const x = read('trips');
   return Array.isArray(x) ? x.filter((t): t is TripRecord => isObj(t) && str(t.id) && isDate(t.date) && isDir(t.dir) && num(t.mainDep) && str(t.mainFrom) && num(t.reachedAt) && num(t.delayMin)
     && Array.isArray(t.trains) && t.trains.length > 0 && all(t.trains, (l) => str(l.tripId) && num(l.dep) && str(l.from)))
-    .map((t) => { const { crowd: _1, seatAt: _2, stood: _3, out: _4, became: _5, pf: _6, ...rest } = t; return { ...rest, ...notesOf(t as unknown as Json) }; }) : [];
+    .map((t) => { const { crowd: _1, seatAt: _2, stood: _3, out: _4, became: _5, pf: _6, downs: _7, overshot: _8, ...rest } = t; return { ...rest, ...notesOf(t as unknown as Json) }; }) : [];
 }
 export function readLearn(): Learn {
   const x = read('learn'), out: Learn = {};
@@ -93,6 +99,14 @@ export function readHealth(): Health {
   if (!isObj(x)) return { lastOkDay: null, badDays: [] };
   const today = isDate(x.day) && num(x.tried) && num(x.ok) ? { day: x.day, tried: x.tried, ok: x.ok } : {};
   return { lastOkDay: isDate(x.lastOkDay) ? x.lastOkDay : null, badDays: Array.isArray(x.badDays) ? x.badDays.filter(isDate) : [], ...today };
+}
+/** trains he found out to be AC trains */
+export function readAC(): string[] { const x = read('ac'); return Array.isArray(x) ? [...new Set(x.filter((i): i is string => str(i) && !!i))].slice(-200) : []; }
+const WHAT = ['left', 'on', 'off', 'stuck', 'thane', 'elsewhere', 'seat', 'easy', 'push'];
+/** Taps while the app was closed. Unknown ones are dropped here. */
+export function readAnswers(): Answer[] {
+  const x = read('answers');
+  return Array.isArray(x) ? x.filter((a): a is Answer => isObj(a) && isDate(a.date) && Number.isInteger(a.at) && (a.at as number) >= 0 && (a.at as number) < 1440 && WHAT.includes(a.what as string) && (a.tripId === undefined || str(a.tripId))) : [];
 }
 export const KEEP_PLACES = 40;
 export function readPlaces(): PlaceCheck[] {

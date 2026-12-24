@@ -3,19 +3,18 @@
  * until there is room.
  *   1 Did you miss it   2 No sign of your train   3 Alerts are not allowed   4 Block on his line   5 Is the office closed
  *   6 Live status is broken   7 Old timetable   8 Train pass   9 New version
- * One of the first three may stand above the big step, all others under it, so that the step stays near the top.
+ * The trip screens show them as one slim strip (cardLine), a tap opens the full ones (CardView).
  */
-import { fmt, healthText, holidayQuestion, lineText, passText, stationName, usualPlan, watchWeek, type LineInfo } from '../core/index.ts';
+import { fmt, healthText, holidayQuestion, passText, stationName, usualPlan, watchWeek, type LineInfo } from '../core/index.ts';
 import { native } from '../bridge.ts';
 import { answerHoliday, closeSheet, hideNotice, itComes, missedTrain, onIt, openPage, openSheet, say, updateTimetable } from '../state/actions.ts';
 import { news, tryAgain } from '../state/live.ts';
-import { addDays, lineNow, lostTrain, newVersion, oldTimetable, passOf, prefsOf, stillThere, useApp, type State } from '../state/store.ts';
-import { Chevron, Notice, Sheet } from './kit.tsx';
+import { lineNow, lostTrain, newVersion, oldTimetable, passOf, prefsOf, stillThere, useApp, type State } from '../state/store.ts';
+import { Notice, Sheet } from './kit.tsx';
 import type { View } from './Today.tsx';
 import { cap, dayName, lateText, whenDay } from './text.ts';
 
 export type CardId = 'call' | 'place' | 'sign' | 'perm' | 'notice' | 'holiday' | 'live' | 'timetable' | 'pass' | 'update';
-const ABOVE: CardId[] = ['call', 'place', 'sign', 'perm'];
 const MAX = 2;
 
 const freshNotice = (s: State) => lineNow(s)?.notices.find((n) => !s.noticeSeen.includes(n.id));
@@ -36,12 +35,23 @@ export function cardsOf(s: State, view: View): CardId[] {
   ];
   return all.filter(([, show]) => show).map(([id]) => id).slice(0, MAX);
 }
-export function Cards({ where, view }: { where: 'above' | 'below'; view: View }) {
-  const s = useApp((x) => x), all = cardsOf(s, view), top = ABOVE.includes(all[0]!) ? 1 : 0;
-  const list = where === 'above' ? all.slice(0, top) : all.slice(top);
-  return list.length ? <div className={`asks ${where}`}>{list.map((id) => <One key={id} id={id} s={s} />)}</div> : null;
+/** The full card, for the place where the slim strip opens it. */
+export const CardView = ({ id }: { id: CardId }) => <One id={id} s={useApp((x) => x)} />;
+/** The same card in one short line. `hot`: it is about the train he is waiting for now. */
+export function cardLine(id: CardId, s: State): { title: string; hot: boolean } {
+  switch (id) {
+    case 'call': return { title: 'Last call for your train', hot: false };
+    case 'place': return { title: `Did you miss the ${fmt(stillThere(s)?.leg.dep ?? NaN)}?`, hot: true };
+    case 'sign': return { title: `No sign of your ${fmt(lostTrain(s)?.dep ?? NaN)}`, hot: true };
+    case 'perm': return { title: s.perms.notifications ? 'Alerts can come late' : 'Alerts are not allowed', hot: false };
+    case 'notice': return { title: 'Block notice for your line', hot: false };
+    case 'holiday': { const h = holidayQuestion(s.date, s.days, s.asked); return { title: h ? `${whenDay(h.date, s.date)} is ${h.name}` : 'Is your office closed?', hot: false }; }
+    case 'live': return { title: healthText(s.health, s.date)?.split('. ')[0] ?? 'No live status', hot: false };
+    case 'timetable': return { title: 'The timetable is not new', hot: false };
+    case 'pass': return { title: passText(passOf(s), s.date)?.replace(/\.$/, '') ?? 'Train pass', hot: false };
+    case 'update': return { title: `GoLocal ${newVersion(s)?.versionName ?? ''} is ready`, hot: false };
+  }
 }
-
 function One({ id, s }: { id: CardId; s: State }) {
   switch (id) {
     case 'call': {
@@ -122,30 +132,6 @@ function Permission({ s }: { s: State }) {
       <div><b>{all ? 'Alerts are not allowed' : 'Alerts can come late'}</b>{all ? `Allow them, or ${t} cannot ring.` : `Allow exact alarms, so ${t} rings on time.`}</div>
       <button type="button" className="btn solid" onClick={() => native().request(all ? 'notifications' : 'exactAlarms')}>Allow</button>
     </section>
-  );
-}
-
-/* ---------- quiet lines under the header ---------- */
-const place = (s: State, date: string, day: string, before: boolean): string | null => {
-  const m = s.days[date];
-  if (m?.kind === 'leave') return `${day}: leave, no alerts`;
-  if (m?.kind === 'holiday') return `${day}: holiday, no alerts`;
-  if (m?.officeBy == null) return null;
-  const p = prefsOf(s.settings, s.days, date), first = usualPlan({ tt: s.tt, date, settings: p, days: s.days })?.legs[0];
-  return `${day}: reach office by ${fmt(m.officeBy)}${first && before ? `, leave home ${fmt(first.dep - p.leaveLeadMin)}` : ''}`;
-};
-/** "Harbour line 22 min late". Nothing when the lines run normally. */
-export function LineLate({ s }: { s: State }) {
-  const line = lineNow(s), late = line && lineText(line);
-  return late ? <button type="button" className="lineinfo" onClick={() => openSheet({ name: 'line' })}><span>{late}</span><Chevron /></button> : null;
-}
-export function QuietLines({ s, view }: { s: State; view: View }) {
-  const next = addDays(s.date, 1), day = s.now >= 900 ? place(s, next, 'Tomorrow', true) : view !== 'off' && s.now < 660 ? place(s, s.date, 'Today', s.now <= 430) : null;
-  return (
-    <>
-      {view !== 'off' && <LineLate s={s} />}
-      {day && <p className="dayline num">{day}</p>}
-    </>
   );
 }
 

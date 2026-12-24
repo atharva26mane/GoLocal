@@ -113,6 +113,35 @@ class PowerTest {
         }
     }
 
+    /** "Get down" costs one look and one alarm, the question after it one more. Nothing else, and nothing on a day off. */
+    @Test
+    fun gettingDownCostsThreeWakeUps() {
+        val base = listOf("6:02", "7:05", "7:10", "7:15", "7:18", "7:21", "7:23", "7:28", "7:33", "7:36", "7:39", "7:43")
+        val down = Kit.morning.copy(down = Down("DIGH"), ask = true)
+        val phone = Phone(Kit.week.copy(routine = down), mapOf(leave to DayMark("leave")), false, 0, widget = true)
+        phone.sleepUntil(start.plusDays(7).atStartOfDay())
+        for (i in 0L..6L) {
+            val date = start.plusDays(i)
+            val day = phone.day(date)
+            if (date == leave || i > 4) {
+                assertEquals("$date sleeps", emptyList<String>(), day.wakes)
+                assertEquals("$date asks nothing", 0, day.requests)
+                continue
+            }
+            assertEquals("$date", base + listOf("8:23", "8:29", "8:33"), day.wakes)
+            assertEquals("one request more", 14, day.requests)
+            assertEquals(listOf("Leave home now", "Last call for the 7:23", "Get down: Digha Gaon is next", "Was it easy to get down?"), day.said)
+        }
+        // A late train: everything moves with it.
+        val late = Phone(Kit.week.copy(routine = down), emptyMap(), false, 4)
+        late.sleepUntil(start.plusDays(1).atStartOfDay())
+        assertEquals(listOf("8:27", "8:33", "8:37"), late.day(start).wakes.takeLast(3))
+        // No internet all day: by the timetable.
+        val offline = Phone(Kit.week.copy(routine = down), emptyMap(), false, null)
+        offline.sleepUntil(start.plusDays(1).atStartOfDay())
+        assertEquals(listOf("8:23", "8:29", "8:33"), offline.day(start).wakes.takeLast(3))
+    }
+
     @Test
     fun theLocationCostsOneMoreWakeUp() {
         val phone = twoWeeks(locate = true, late = 0)

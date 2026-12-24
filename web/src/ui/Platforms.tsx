@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { fmt, sideTrain, stationName, usualPlan, type Leg, type StationCode } from '../core/index.ts';
 import { goBack } from '../state/actions.ts';
 import { backupsOf, choicesOf, prefs, tripOf, useApp, type State } from '../state/store.ts';
-import { Icon } from './icons.tsx';
-import { cx, Title } from './kit.tsx';
+import { Title } from './kit.tsx';
 import { PLACES, platformsOf, type Pf } from './platforms.ts';
 import { towards } from './text.ts';
 
@@ -31,21 +30,6 @@ function platforms(s: State, code: StationCode): Pf[] {
   plan?.legs.forEach((l) => put(l, 'Your'));
   others.forEach((o) => put(o?.legs[0], o?.kind === 'direct' ? 'Direct train' : 'Next'));
   return out;
-}
-
-/** The platforms of the station he stands at, his own one marked. */
-export function PlatformCard({ code, mine }: { code: StationCode; mine: string[] }) {
-  const s = useApp((x) => x), place = PLACES.find((p) => p.code === code);
-  if (!place) return null;
-  return (
-    <section className="card pfcard">
-      <h2>{stationName(code)} platforms</h2>
-      <ul>{platforms(s, code).map((p) => (
-        <li key={p.no} className={cx(mine.length === 1 && mine[0] === p.no && 'mine')}><b><span className="sr">Platform </span>{p.no}</b><span>{p.to}<small>{mine.length === 1 && mine[0] === p.no ? 'Your train stops here' : p.note}</small></span><Icon name={p.way} size={24} /></li>
-      ))}</ul>
-      <p>{place.tip}</p>
-    </section>
-  );
 }
 
 export function Platforms({ station }: { station?: string }) {

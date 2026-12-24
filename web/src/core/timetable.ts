@@ -69,6 +69,13 @@ export function filterTimetable(raw: unknown, fetchedAt: string, etag?: string):
   return tt;
 }
 
+/** Trains he found out to be AC trains count as such from now on: hidden everywhere, but they still are on the track. */
+export function withAC(tt: Timetable, ids: readonly string[]): Timetable {
+  if (!ids.length) return tt;
+  const ac = new Set(ids);
+  return { ...tt, trips: tt.trips.map((t) => { if (!ac.has(t.id)) return t; const { note: _note, ...rest } = t; return { ...rest, type: 'AC' }; }) };
+}
+
 /** where he gets into this train, when the caller does not say */
 function boards(t: Trip): StationCode {
   const o = originOf(t), has = (c: string) => t.stops.some((s) => s[0] === c);

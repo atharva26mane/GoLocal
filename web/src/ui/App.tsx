@@ -1,5 +1,6 @@
-import { Component, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { save } from '../bridge.ts';
+import '../styles/now.css';
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { native, save } from '../bridge.ts';
 import { stationName } from '../core/index.ts';
 import { cancelTrip, closeSheet, goBack, goTab, missed, openAboard, stillAtStart, undo } from '../state/actions.ts';
 import { tripOf, useApp, type Page, type Tab } from '../state/store.ts';
@@ -7,7 +8,7 @@ import { Aboard } from './Aboard.tsx';
 import { LineSheet } from './Cards.tsx';
 import { CrowdPage } from './Crowd.tsx';
 import { Days, DaySheet } from './Days.tsx';
-import { Sheet } from './kit.tsx';
+import { cx, Sheet } from './kit.tsx';
 import { LiveCheck } from './LiveCheck.tsx';
 import { Others } from './Others.tsx';
 import { Platforms } from './Platforms.tsx';
@@ -16,11 +17,14 @@ import {
 } from './Settings.tsx';
 import { ContactSheet, TellSheet } from './Tell.tsx';
 import { TestBar, TestTime } from './TestTime.tsx';
-import { Today, viewOf } from './Today.tsx';
+import { Quiet } from './now/kit.tsx';
+import { isBusy, isLight, momentOf, Today, viewOf } from './Today.tsx';
 import { calmTaps } from './taps.ts';
 import { Trips, TripSheet } from './Trips.tsx';
 import { mainLeg } from './text.ts';
 
+/** Map, trains, crowd and help: only loaded when he asks for it. */
+const More = lazy(() => import('./more/More.tsx').then((m) => ({ default: m.More })));
 const TABS: { id: Tab; name: string }[] = [{ id: 'today', name: 'Today' }, { id: 'trips', name: 'Trips' }, { id: 'settings', name: 'Settings' }];
 
 /** If a screen breaks he still gets a way on: the plan of today starts again, trips and settings stay. */
@@ -63,7 +67,7 @@ function PageView({ page }: { page: Page }) {
 
 export function App() {
   const s = useApp((x) => x), view = viewOf(s), page = s.page;
-  const screen = page ? page.name : s.tab === 'today' ? view : s.tab;
+  const today = !page && s.tab === 'today', moment = today ? momentOf(s, view) : '', screen = page ? page.name : today ? moment : s.tab, busy = today && isBusy(view);
   const box = useRef<HTMLElement>(null);
   // A new screen starts at the top. Going back shows the place where he was.
   const kept = useRef<{ screen: string; top: number }[]>([]), depth = useRef(0), now = useRef({ screen, top: 0 });
@@ -77,12 +81,15 @@ export function App() {
     now.current = { screen, top: box.current!.scrollTop };
   }, [screen, level]);
   useEffect(calmTaps, []);
+  // The clock and the battery of the phone stay readable on every colour.
+  const theme = s.settings.theme, light = today && isLight(moment);
+  useEffect(() => { native().systemBars(document.documentElement.dataset.theme === 'dark' || (today && !light)); }, [today, light, theme]);
   return (
-    <div className="app">
+    <div className={cx('app', today && 'bare', busy && 'busy', s.test && 'tested')}>
       <TestBar />
       <main className="scroll" ref={box} onScroll={(e) => { now.current.top = e.currentTarget.scrollTop; }}>
         <div className="screen" key={screen} data-screen={screen}>
-          {page ? <PageView page={page} /> : s.tab === 'today' ? <Today view={view} /> : s.tab === 'trips' ? <Trips /> : <Settings />}
+          {page ? <PageView page={page} /> : today ? <Quiet.Provider value={!!s.sheet}><Today view={view} /></Quiet.Provider> : s.tab === 'trips' ? <Trips /> : <Settings />}
         </div>
       </main>
       {s.snack && (
@@ -91,10 +98,10 @@ export function App() {
           {s.snack.undo && <button type="button" onClick={undo}>Undo</button>}
         </div>
       )}
-      <nav className="nav" aria-label="Main">
+      {!busy && <nav className="nav" aria-label="Main">
         <i style={{ transform: `translateX(${TABS.findIndex((t) => t.id === s.tab) * 100}%)` }} aria-hidden="true" />
         {TABS.map((t) => <button key={t.id} type="button" aria-current={t.id === s.tab ? 'page' : undefined} onClick={() => goTab(t.id)}>{t.name}</button>)}
-      </nav>
+      </nav>}
       <Sheets />
     </div>
   );
@@ -104,6 +111,8 @@ function Sheets() {
   const sheet = useApp((s) => s.sheet);
   switch (sheet?.name) {
     case undefined: return null;
+    case 'cards': return null; // the strip of the screen shows it
+    case 'more': return <Suspense fallback={<div className="scrim" />}><More key={sheet.tab} tab={sheet.tab} onClose={closeSheet} /></Suspense>;
     case 'trip': return <TripSheet id={sheet.id} />;
     case 'officePlace': return <PlaceSheet />;
     case 'widget': return <WidgetSheet />;

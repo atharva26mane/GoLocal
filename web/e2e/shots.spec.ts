@@ -1,77 +1,186 @@
-/** Pictures of every screen into docs/built2, to look at next to docs/shots. Also checks that nothing is cut off. */
-import type { Page } from '@playwright/test';
+/**
+ * Every screen in the sizes that count: nothing cut, every button easy to tap and in view, words big enough, also with the big text of the phone.
+ * SHOTS=/some/folder also puts pictures of them there.
+ */
 import { mkdirSync } from 'node:fs';
-import { TRIPS } from './trips.ts';
-import { minute, nothingCut, open, screen, test, until, type Setup } from './helpers.ts';
+import type { Page } from '@playwright/test';
+import { atPlatform, back, btn, buttonsInView, cards, event, expect, go, more, NEWS, nothingCut, open, openDays, screen, settings, setLive, tab, test, there, until, way, type Live } from './helpers.ts';
+import { TOLD, TRIPS } from './trips.ts';
 
-const DIR = new URL('../../docs/built2/', import.meta.url).pathname;
-mkdirSync(DIR, { recursive: true });
-const ON = { 98029: { delay: 0, at: 'CBD BELAPUR' } };
-type Shot = { name: string; at: string; date?: string; o?: Setup; do?: (p: Page) => Promise<unknown>; view: string; small?: boolean };
-const tab = (n: string) => (p: Page) => p.getByRole('navigation').getByRole('button', { name: n }).click();
-const btn = (n: string | RegExp) => (p: Page) => p.getByRole('button', { name: n }).first().click();
-export const missedTwice = async (p: Page) => { await btn('Missed it')(p); await btn('Missed it')(p); };
-const SHOTS: Shot[] = [
-  { name: '01-main', at: '7:17', o: { live: ON }, view: 'plan', small: true },
-  { name: '02-before-leaving', at: '7:05', view: 'plan', small: true },
-  { name: '03-missed-once', at: '7:24', do: async (p) => { await btn('Missed it')(p); }, view: 'plan', small: true },
-  { name: '04-to-panvel', at: '7:25', o: { live: { 98029: { delay: 0, at: 'KHANDESHWAR', next: 'PANVEL' } } }, view: 'plan' },
-  { name: '05-at-panvel', at: '7:28', view: 'plan', small: true },
-  { name: '06-at-panvel-hint', at: '7:28', o: { storage: { learn: { PNVL: { same: 4, changed: 2 } } } }, view: 'plan' },
-  { name: '07-at-panvel-answered', at: '7:28', do: btn(/^Thane/), view: 'plan' },
-  { name: '08-on-train', at: '8:07', o: { live: { 99018: { delay: 4, at: 'CBD BELAPUR', next: 'SEAWOODS' } } }, do: async (p) => { await btn('I got on')(p); await btn('Seat')(p); }, view: 'train', small: true },
-  { name: '09-on-train-timetable-only', at: '7:50', view: 'train' },
-  { name: '10-walk', at: '8:33', view: 'plan' },
-  { name: '11-late-15', at: '7:10', o: { live: { 98029: { delay: 15, at: 'BELAPUR' } } }, view: 'choose', small: true },
-  { name: '12-missed-twice', at: '7:24', do: missedTwice, view: 'choose', small: true },
-  { name: '13-late-for-office', at: '7:24', do: async (p) => { await missedTwice(p); await until(p, '8:16'); }, view: 'choose', small: true },
-  { name: '14-reached-office', at: '8:39', do: async (p) => { await minute(p, 3); }, view: 'reached', small: true },
-  { name: '15-leaving-office', at: '17:52', view: 'leave', small: true },
-  { name: '16-way-home', at: '18:00', do: btn('I’m leaving'), view: 'pickhome', small: true },
-  { name: '17-going-home', at: '18:00', o: { live: { 99250: { delay: 0 } } }, do: async (p) => { await btn('I’m leaving')(p); await btn('Take the 6:19')(p); await until(p, '18:11'); }, view: 'plan', small: true },
-  { name: '18-at-thane', at: '18:00', do: async (p) => { await btn('I’m leaving')(p); await btn('Take the 6:19')(p); await until(p, '18:26'); }, view: 'plan', small: true },
-  { name: '19-home-train', at: '18:00', do: async (p) => { await btn('I’m leaving')(p); await btn('Take the 6:19')(p); await until(p, '18:45'); }, view: 'train' },
-  { name: '20-home-reached', at: '18:00', do: async (p) => { await btn('I’m leaving')(p); await btn('Take the 6:15')(p); await until(p, '19:02'); }, view: 'reached' },
-  { name: '21-home-missed', at: '18:00', do: async (p) => { await btn('I’m leaving')(p); await btn('Take the 6:19')(p); await until(p, '18:25'); await btn('Not at Thane?')(p); await btn('At Thane station')(p); }, view: 'plan' },
-  { name: '22-platforms', at: '7:17', do: btn('Platform map'), view: 'platforms', small: true },
-  { name: '23-platforms-thane', at: '7:17', do: async (p) => { await btn('Platform map')(p); await btn('Thane')(p); }, view: 'platforms' },
-  { name: '24-trips', at: '11:30', o: { storage: { trips: TRIPS } }, do: tab('Trips'), view: 'trips', small: true },
-  { name: '25-trips-empty', at: '11:30', do: tab('Trips'), view: 'trips' },
-  { name: '26-trip-details', at: '11:30', o: { storage: { trips: TRIPS } }, do: async (p) => { await tab('Trips')(p); await btn(/7:43 from Panvel/)(p); }, view: 'trips' },
-  { name: '27-settings', at: '11:30', do: tab('Settings'), view: 'settings', small: true },
-  { name: '28-settings-end', at: '11:30', o: { perms: { battery: false, exactAlarms: false } }, do: async (p) => { await tab('Settings')(p); await btn(/^Alerts/)(p); await p.locator('.scroll').evaluate((e) => { e.scrollTop = 9999; }); }, view: 'alerts' },
-  { name: '29-setting-leave', at: '11:30', do: async (p) => { await tab('Settings')(p); await btn(/^Alerts/)(p); await btn(/^Leave home/)(p); }, view: 'alerts', small: true },
-  { name: '30-setting-place', at: '11:30', do: async (p) => { await tab('Settings')(p); await btn(/^My rules/)(p); await btn(/^Office place/)(p); }, view: 'rules' },
-  { name: '31-leave-today', at: '7:12', do: async (p) => { await p.getByRole('switch').click(); }, view: 'off', small: true },
-  { name: '32-weekend', at: '10:00', date: '2026-12-26', view: 'off' },
-  { name: '33-alerts-not-allowed', at: '7:17', o: { perms: { notifications: false } }, view: 'plan', small: true },
-  { name: '34-live-check', at: '8:05', o: { live: { 99018: { delay: 6, at: 'KHARGHAR - BELPADA' }, 99020: { delay: 0, at: 'PANVEL' } } }, do: async (p) => { await tab('Settings')(p); await btn(/^Check the app/)(p); await btn(/^Check live trains/)(p); await btn(/Check the 7:43/)(p); await btn(/Check the 8:0/)(p); }, view: 'live' },
-  { name: '35-try-another-time', at: '21:00', do: async (p) => { await tab('Settings')(p); await btn(/^Check the app/)(p); await btn(/^Try another time/)(p); }, view: 'test' },
-  { name: '36-test-mode', at: '21:00', do: async (p) => { await tab('Settings')(p); await btn(/^Check the app/)(p); await btn(/^Try another time/)(p); await btn(/^At Khandeshwar station/)(p); }, view: 'plan', small: true },
-  { name: '37-early', at: '3:00', view: 'early' },
-  { name: '38-not-on-train', at: '7:50', do: btn('Not on this train?'), view: 'train' },
-  { name: '39-changes', at: '11:30', o: { storage: { sync: { lastOkAt: 1798000000000, changes: [{ tripId: '99018', from: 'PNVL', oldDep: 463, newDep: 460, at: 1798000000000 }, { tripId: '98029', from: 'KLMG', oldDep: 443, newDep: null, at: 1797900000000 }] } } }, do: async (p) => { await tab('Settings')(p); await btn(/^Timetable/)(p); await btn(/^Changes to my trains/)(p); }, view: 'changes' },
-];
-for (const x of SHOTS) test(`shot ${x.name}`, async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await open(page, x.at, x.o, x.date);
-  await x.do?.(page);
-  await screen(page, x.view);
-  await minute(page, 0.01);
-  for (const theme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-    await page.screenshot({ path: `${DIR}${x.name}-${theme}.png`, animations: 'disabled' });
-    await nothingCut(page);
+const SHOTS = process.env.SHOTS, DIR = `${SHOTS}/`, DAY = '2026-12-24';
+if (SHOTS) mkdirSync(DIR, { recursive: true });
+/** width, height, text in % */
+type Size = readonly [number, number, number];
+const PHONES: Size[] = [[390, 844, 100], [360, 780, 100]], ALL: Size[] = [...PHONES, [360, 780, 130], [320, 640, 100], [430, 932, 200], [780, 360, 100]];
+async function check(p: Page, name: string, sizes: Size[] = [...PHONES, [360, 780, 130]], inView = true) {
+  for (const [width, height, text] of sizes) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate((v) => { document.documentElement.style.fontSize = v === 100 ? '' : v + '%'; }, text);
+    await test.step(`${name} ${width}x${height} ${text}%`, async () => {
+      await nothingCut(p);
+      if (inView && height >= 780 && text === 100) await buttonsInView(p);
+      if (SHOTS) await p.screenshot({ path: `${DIR}${name}-${width}-${text}.png`, animations: 'disabled' });
+    });
   }
-  if (x.small) {
-    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-    await page.setViewportSize({ width: 360, height: 740 });
-    await page.screenshot({ path: `${DIR}${x.name}-small.png`, animations: 'disabled' });
-    await nothingCut(page);
-    await page.addStyleTag({ content: 'html{font-size:130%}' });
-    await page.screenshot({ path: `${DIR}${x.name}-bigtext.png`, animations: 'disabled' });
-    await nothingCut(page);
-    await page.setViewportSize({ width: 412, height: 915 });
-    await nothingCut(page);
-  }
+  if (SHOTS) { await p.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' }); await p.screenshot({ path: `${DIR}${name}-dark.png`, animations: 'disabled' }); await p.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' }); }
+  await p.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  await p.setViewportSize({ width: 390, height: 844 });
+}
+const calm = (p: Page) => p.emulateMedia({ reducedMotion: 'reduce' });
+const LIVE: Live = { 98029: { delay: 2, at: 'KHARGHAR' }, 99018: { delay: 0, at: 'PANVEL' } };
+const BLOCK = { title: 'Harbour line mega block on 24.12.2026', content: 'Mega block between Panvel and Vashi on the Harbour line on 24.12.2026 from 11.05 am to 4.05 pm. Trains between Panvel and Vashi are cancelled in this time.' };
+
+test('the way to office, screen by screen', async ({ page: p }) => {
+  test.setTimeout(120000);
+  await calm(p);
+  await open(p, '7:16', { live: LIVE, news: NEWS('22min late', '18min late'), storage: { trips: TOLD } }, DAY);
+  await check(p, 'leave');
+  await btn(p, 'I left').click();
+  await check(p, 'ways', undefined, false); // four cards: they may scroll, the button stays
+  await expect(btn(p, /^Go /)).toBeInViewport();
+  await go(p, 'Via Panvel');
+  await check(p, 'walk');
+  await atPlatform(p);
+  await check(p, 'wait');
+  await until(p, '7:26', DAY);
+  await check(p, 'unsure');
+  await btn(p, 'Yes, I’m in it').click();
+  await check(p, 'look');
+  await btn(p, 'No, something else').click();
+  await check(p, 'next');
+  await btn(p, 'I got on').click();
+  await check(p, 'platform');
+  await btn(p, 'Skip').click();
+  await check(p, 'ask');
+  await btn(p, /^STANDING/).click();
+  await btn(p, /^Put your bag/).click();
+  await check(p, 'stand');
+  await setLive(p, { 99018: { delay: 0, at: 'JUINAGAR', next: 'TURBHE' } });
+  await until(p, '8:12', DAY);
+  await screen(p, 'near');
+  await check(p, 'near');
+  await btn(p, 'I got a seat').click();
+  await check(p, 'seat');
+  await btn(p, 'Other station').click();
+  await check(p, 'seat-list', undefined, false);
+  await btn(p, 'Save').click();
+  await check(p, 'sit');
+  await until(p, '8:29', DAY);
+  await check(p, 'down');
+  await btn(p, 'Could not').click();
+  await check(p, 'stuck');
+  await btn(p, /^I’m out at/).click();
+  await check(p, 'back');
+  await until(p, '8:46', DAY);
+  await screen(p, 'down');
+  await btn(p, 'I got down').click();
+  await check(p, 'done-earlier');
+});
+test('a change at Nerul, and the end of the trip', async ({ page: p }) => {
+  test.setTimeout(90000);
+  await calm(p);
+  await open(p, '7:18', {}, DAY);
+  await there(p, 'Via Nerul');
+  await btn(p, 'I got on').click();
+  await check(p, 'ride');
+  await until(p, '7:51', DAY);
+  await check(p, 'hop');
+  await btn(p, 'I got down').click();
+  await check(p, 'next-nerul');
+  await btn(p, 'I got on').click();
+  await btn(p, 'Skip').click();
+  await btn(p, /^SITTING/).click();
+  await until(p, '8:26', DAY);
+  await btn(p, 'I got down').click();
+  await check(p, 'done');
+  await btn(p, 'Easy').click();
+  await check(p, 'downs', undefined, false);
+  await btn(p, 'Didn’t see').click();
+  await until(p, '8:37', DAY);
+  await screen(p, 'reached');
+  await check(p, 'reached');
+});
+test('the way home and the days without a trip', async ({ page: p }) => {
+  test.setTimeout(90000);
+  await calm(p);
+  await open(p, '17:50', { storage: { trips: TRIPS } }, DAY);
+  await check(p, 'home', undefined, false);
+  await expect(btn(p, 'I’m leaving')).toBeInViewport();
+  await btn(p, 'I’m leaving').click();
+  await check(p, 'ways-home', undefined, false);
+  await go(p, 'Via Thane');
+  await check(p, 'walk-home');
+  await until(p, '18:20', DAY);
+  await check(p, 'look-thane');
+  await until(p, '18:36', DAY);
+  await check(p, 'unsure-thane');
+  await btn(p, 'Yes, I’m in it').click();
+  await btn(p, 'Skip').click();
+  await btn(p, /^SITTING/).click();
+  await check(p, 'sit-home');
+  await until(p, '19:19', DAY);
+  await check(p, 'down-home');
+  await until(p, '0:30', '2026-12-25');
+  await check(p, 'night');
+  await until(p, '9:00', '2026-12-26');
+  await check(p, 'off');
+});
+test('what goes wrong: late, missed, no net, cards, late for office', async ({ page: p }) => {
+  test.setTimeout(90000);
+  await calm(p);
+  await open(p, '7:16', { fresh: true, live: { 98029: { delay: 15, at: 'CBD BELAPUR' } }, news: NEWS('22min late', '18min late', '7:10 AM', BLOCK), perms: { notifications: false } }, DAY);
+  await p.clock.runFor(500);
+  await check(p, 'late', undefined, false);
+  await cards(p);
+  await check(p, 'cards', undefined, false);
+  await btn(p, /^Close$/).click();
+  await btn(p, 'Stay on the 7:23 plan').click();
+  await setLive(p, { 98029: { delay: 9, at: 'CBD BELAPUR' } });
+  await until(p, '7:18', DAY);
+  await check(p, 'leave-strip');
+  await btn(p, 'I left').click();
+  await atPlatform(p); // he stays on his plan, so he is not asked for the way
+  await check(p, 'wait-strip');
+  await btn(p, 'Missed it').click();
+  if (await btn(p, 'Missed it').count()) await btn(p, 'Missed it').click();
+  await until(p, '8:16', DAY);
+  await expect(way(p, 'Direct')).toBeVisible();
+  await check(p, 'late-office', undefined, false);
+});
+test('no net: the small word covers nothing', async ({ page: p }) => {
+  await calm(p);
+  await open(p, '7:16', { offline: true }, DAY);
+  await there(p);
+  await check(p, 'offline');
+  await btn(p, 'I got on').click();
+  await check(p, 'offline-look');
+});
+test('More: four tabs and the problems', async ({ page: p }) => {
+  test.setTimeout(90000);
+  await calm(p);
+  await open(p, '7:18', { live: LIVE, storage: { trips: [...TOLD, ...TRIPS] } }, DAY);
+  await there(p);
+  for (const t of ['Map', 'Trains', 'Crowd', 'Help'] as const) { await more(p, t); await check(p, `more-${t.toLowerCase()}`, [...PHONES, [360, 780, 130]], false); await back(p); }
+  for (const t of ['It is an AC train', 'Platform changed', 'Line stopped']) { await more(p, 'Help'); await btn(p, t).click(); await check(p, `help-${t.split(' ').at(-1)}`, undefined, false); await back(p); }
+});
+test('older pages, very narrow, wide, low and with big text', async ({ page: p }) => {
+  test.setTimeout(120000);
+  await calm(p);
+  await open(p, '11:30', { storage: { trips: [...TOLD, ...TRIPS], days: { '2026-12-28': { kind: 'leave' } }, contacts: [{ id: 'friend', name: 'Rahul', phone: '+91 98200 00001' }] } }, DAY);
+  const page = async (name: string, go: () => Promise<unknown>) => { await go(); await check(p, `page-${name}`, ALL, false); };
+  await page('trips', () => tab(p, 'Trips'));
+  await page('trip', () => p.locator('.trip').first().click());
+  await back(p);
+  await page('crowd', () => btn(p, 'Which train has a seat?').click());
+  await page('settings', () => tab(p, 'Settings'));
+  for (const g of ['When GoLocal works', 'Alerts', 'My rules', 'Location', 'Messages', 'Timetable', 'Backup', 'App update', 'Battery', 'Check the app']) await page(g.toLowerCase().replaceAll(' ', '-'), () => settings(p, new RegExp(`^${g}`)));
+  await page('test', () => btn(p, /^Try another time/).click());
+  await tab(p, 'Today');
+  await page('days', () => openDays(p));
+  await page('day', () => btn(p, /^Monday, 28 Dec/).click());
+  await back(p);
+  await tab(p, 'Settings');
+  await page('pass', () => btn(p, /^Train pass/).click());
+  await event(p, 'open', { screen: 'main' });
+  await page('aboard', () => btn(p, 'I’m in a train').click());
 });

@@ -29,8 +29,23 @@ function saidPhase(s: Session, o: Option): Phase | null {
   return said(`at:${first.from}`) ? 'board1' : null;
 }
 
+/**
+ * The leg of the train he sits in, -1 when he is in none. After `off` he is in none until the next train.
+ * "Same train" on the board: he stays in his seat, so it is the long train already.
+ */
+export function legNow(s: Session, p: Phase): number {
+  const o = s.option;
+  if (!o || p === 'done') return -1;
+  const last = o.legs.length - 1, z = o.legs[last]!, a = o.legs[0]!;
+  if (hasSaid(s, `off:${z.tripId}`)) return -1;
+  if (p === 'ride2' || p === 'walk' || hasSaid(s, `on:${z.tripId}`) || (last > 0 && s.sameTrain === 'same')) return last;
+  return (p === 'ride1' || p === 'change') && !hasSaid(s, `off:${a.tripId}`) ? 0 : -1;
+}
+
 /** Where he is: by the clock and the delays, or further on when he said so. */
 export function phase(session: Session, evaluation: Evaluation, now: number, settings: Settings): Phase {
+  // He could not get down: he still sits in that train, whatever the clock says.
+  if (session.stuck && session.option && !session.done) return session.option.legs.length > 1 && session.stuck.tripId === session.option.legs[0]!.tripId ? 'ride1' : 'ride2';
   const p = clockPhase(session, evaluation, now, settings), said = session.option && !session.done ? saidPhase(session, session.option) : null;
   return said && PHASES.indexOf(said) > PHASES.indexOf(p) ? said : p;
 }
@@ -134,11 +149,11 @@ export function stepsFor(session: Session, evaluation: Evaluation, now: number, 
   return steps;
 }
 
-/** Stations of the train he is on now, from where he got in to where he gets down. */
-export function rideStops(option: Option, evaluation: Evaluation, tt: Timetable, live: LiveMap | undefined, now: number): RideStop[] {
+/** Stations of the train he is on now, from where he got in to where he gets down. `legIndex`: the train he said, else the clock tells. */
+export function rideStops(option: Option, evaluation: Evaluation, tt: Timetable, live: LiveMap | undefined, now: number, legIndex?: number): RideStop[] {
   if (!option.legs.length) return [];
   const t = wrapNow(now, option.legs[0]!.dep);
-  const i = option.legs.length > 1 && t < evaluation.legs[0]!.arr ? 0 : option.legs.length - 1;
+  const i = legIndex != null && option.legs[legIndex] ? legIndex : option.legs.length > 1 && t < evaluation.legs[0]!.arr ? 0 : option.legs.length - 1;
   const leg = option.legs[i]!, { delay, source } = evaluation.legs[i]!;
 
   // The whole run, moved to the day of the plan (matters only around midnight).

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { expect, test as base, type Page } from '@playwright/test';
+import type { Answer } from '../src/core/index.ts';
 
 /** On this build machine Chromium is already installed under a fixed name. Anywhere else Playwright finds its own. */
 const HERE = '/opt/pw-browsers/chromium_headless_shell';
@@ -68,41 +69,92 @@ export async function until(page: Page, hm: string, date?: string) {
   const now = await page.evaluate(() => Date.now()), ms = at(hm, date).getTime() - now;
   if (ms > 0) await page.clock.runFor(ms);
 }
-/** Settings, and one of its pages. */
-export async function settings(page: Page, group?: RegExp) {
-  await page.getByRole('navigation').getByRole('button', { name: 'Settings' }).click();
-  if (group) await page.getByRole('button', { name: group }).first().click();
-}
 export const minute = (page: Page, n = 1) => page.clock.runFor(n * 60000);
-export const screen = (page: Page, name: string) => expect(page.locator('.screen')).toHaveAttribute('data-screen', name);
-export const hero = (page: Page) => page.locator('.hero');
-/** He says that he left home and that he is at the station. */
-export async function there(page: Page) { for (const n of [/^(Yes, I left|I left already)$/, 'I reached the station']) { const b = page.getByRole('button', { name: n }); if (await b.count()) await b.click(); } }
-/** At Panvel or Thane: the time of his own train in "Where does your train go now?" */
-export const own = (page: Page) => page.locator('.answer.hot b');
+/** Which screen he sees: "wait", "look", "stand"... (`data-screen`, the number of the train behind it is left out). */
+export const now = async (page: Page) => (await page.locator('.screen').getAttribute('data-screen'))!.replace(/\d+$/, '');
+export const screen = (page: Page, name: string) => expect(page.locator('.screen')).toHaveAttribute('data-screen', new RegExp(`^${name}\\d?$`));
+export const btn = (page: Page, name: string | RegExp) => page.getByRole('button', { name }).first();
+/** The huge word, time or question of the screen. */
+export const big = (page: Page, name: string | RegExp) => expect(page.locator('.screen').getByRole('heading', { level: 1 }).first()).toHaveAccessibleName(name);
+export const words = (page: Page) => page.locator('.screen');
+/** The sheet that lies on top. */
+export const sheet = (page: Page) => page.getByRole('dialog').last();
+/** "Which way today?": the card of one way, and the button that takes it. */
+export const way = (page: Page, name: string) => page.locator('.screen').getByRole('button', { name: new RegExp(`^${name}[,.]`) });
+export async function go(page: Page, name: string) { await way(page, name).click(); await btn(page, /^Go (direct|via|another)/i).click(); }
+/** He leaves home, takes that way and says that he is at the station. */
+export async function there(page: Page, name = 'Via Panvel') { await btn(page, 'I left').click(); await go(page, name); await atPlatform(page); }
+/** The walk ends by itself when the train comes. */
+export async function atPlatform(page: Page) { if (await now(page) === 'walk') await btn(page, 'I’m at the station').click(); await screen(page, 'wait'); }
+/** "More" on the photo, and one of its tabs. */
+export async function more(page: Page, tab?: 'Map' | 'Trains' | 'Crowd' | 'Help') {
+  await page.locator('.screen').getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'More' })).toBeVisible();
+  if (tab) await page.getByRole('tab', { name: tab }).click();
+}
+/** What stands in the slim line: opened, with the whole cards in it. */
+export const strip = (page: Page) => page.locator('.screen .strip');
+export async function cards(page: Page) { await strip(page).click(); await expect(sheet(page)).toBeVisible(); }
+/** A trip hides Trips and Settings behind More > Help. */
+export async function tab(page: Page, name: 'Today' | 'Trips' | 'Settings') {
+  const nav = page.getByRole('navigation').getByRole('button', { name });
+  if (await nav.count()) { await nav.click(); return; }
+  await more(page, 'Help');
+  await sheet(page).getByRole('button', { name, exact: true }).click();
+}
+/** His days: the date on the photo when no trip runs, else More > Help. */
+export async function openDays(page: Page) {
+  const date = page.getByRole('button', { name: /Open your days$/ });
+  if (await date.count()) { await date.click(); return; }
+  await more(page, 'Help');
+  await sheet(page).getByRole('button', { name: 'Days', exact: true }).click();
+}
+/** One of the small cards: the slim line that stands for it, and the whole card in the opened sheet. */
+export const line = (page: Page, id: string) => page.locator(`.strip[data-card=${id}]`);
+export const card = (page: Page, id: string) => page.getByRole('dialog').locator(`[data-card=${id}]`);
+/** Settings, and one of its pages. */
+export async function settings(page: Page, group?: RegExp) { await tab(page, 'Settings'); if (group) await btn(page, group).click(); }
 export const stored = <T,>(page: Page, key: string) => page.evaluate((k) => JSON.parse(localStorage.getItem('gl:' + k) ?? 'null'), key) as Promise<T>;
 export const event = (page: Page, name: string, data: unknown = null) => page.evaluate(([n, d]) => window.__golocal!.event(n as 'back', d as string), [name, data ? JSON.stringify(data) : '']);
 /** Trains he asked the live site for. News are counted apart. */
 export const liveAsked = async (page: Page) => (await log(page)).filter((x) => x[0] === 'http' && (x[1] as string).includes('/api/live')).map((x) => new URL(x[1] as string).searchParams.get('train')!);
 export const newsAsked = async (page: Page) => (await log(page)).filter((x) => x[0] === 'http' && (x[1] as string).includes('/api/news')).length;
 export const log = (page: Page) => page.evaluate(() => window.__mock!.log as unknown[][]);
+/** Android's back button. */
+export const back = (page: Page) => event(page, 'back');
+/** What he tapped on notifications while the app was closed: [time, what, train]. */
+export const answers = (page: Page, list: [string, Answer['what'], string?][], date = '2026-12-23') => page.evaluate((l) => localStorage.setItem('gl:answers', JSON.stringify(l)),
+  list.map(([hm, what, tripId]) => ({ date, at: Number(hm.split(':')[0]) * 60 + Number(hm.split(':')[1]), what, ...(tripId ? { tripId } : {}) })));
+
+/** Nothing sticks out, everything can be read and tapped. Films are bigger than their place, so what is hidden from a screen reader does not count. */
 export const nothingCut = async (page: Page) => {
   const bad = await page.evaluate(() => {
-    const out: string[] = [], w = document.documentElement.clientWidth;
-    if (document.querySelector('.scroll')!.scrollWidth > document.querySelector('.scroll')!.clientWidth) out.push('scrolls sideways');
+    const out: string[] = [], w = document.documentElement.clientWidth, deco = (e: Element) => !!e.closest('.sr, svg, [aria-hidden=true]'), box = document.querySelector('.scroll')!;
+    if (box.scrollWidth > box.clientWidth) out.push(`scrolls sideways: ${[...box.querySelectorAll<HTMLElement>('*')].filter((e) => (e.getBoundingClientRect().right > w + 0.5 || e.getBoundingClientRect().left + e.scrollWidth > w + 0.5) && !e.closest('.ph')).map((e) => `${e.tagName}.${e.className} ${e.textContent?.slice(0, 20)}`).slice(0, 4).join(' | ')}`);
     for (const e of document.querySelectorAll<HTMLElement>('.app *')) {
       const r = e.getBoundingClientRect();
-      if (!r.width || e.closest('.sr, svg')) continue;
+      if (!r.width || deco(e)) continue;
       if (r.right > w + 0.5 || r.left < -0.5) out.push(`${e.className || e.tagName}: ${e.textContent?.slice(0, 40)}`);
+      if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13) out.push(`small text: ${e.textContent}`);
     }
-    for (const box of document.querySelectorAll<HTMLElement>('.hero, .opt, .card, .group')) {
-      const b = box.getBoundingClientRect();
-      for (const e of box.querySelectorAll<HTMLElement>('*')) if (!e.closest('.sr') && e.getBoundingClientRect().right > b.right - 3) out.push(`sticks out of ${box.className}: ${e.textContent?.slice(0, 40)}`);
+    for (const b of document.querySelectorAll<HTMLElement>('.pan, .waybtn, .card, .group, .more, .sheet')) {
+      const r = b.getBoundingClientRect();
+      if (r.width) for (const e of b.querySelectorAll<HTMLElement>('*')) if (!deco(e) && e.getBoundingClientRect().right > r.right - (b.matches('.more, .sheet, .pan') ? -0.5 : 3)) out.push(`sticks out of ${b.className}: ${e.textContent?.slice(0, 40)}`);
     }
-    // Easy to tap (44 px) and to read (13 px).
-    for (const e of document.querySelectorAll<HTMLElement>('button, a, input, textarea')) { const r = e.getBoundingClientRect(); if (r.width && (r.height < 43.5 || r.width < 43.5)) out.push(`small target ${Math.round(r.width)}x${Math.round(r.height)}: ${e.textContent || e.className}`); }
-    for (const e of document.querySelectorAll<HTMLElement>('.app *')) if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13) out.push(`small text: ${e.textContent}`);
+    for (const e of document.querySelectorAll<HTMLElement>('button, a, input, textarea')) {
+      const r = e.getBoundingClientRect(), min = e.closest('.stoplist') ? 37.5 : e.closest('.tp, .more') ? 47.5 : 43.5; // the list of all stops fits on one screen, so its rows are lower
+      if (r.width && (r.height < min || r.width < min)) out.push(`small target ${Math.round(r.width)}x${Math.round(r.height)}: ${e.textContent || e.className}`);
+      if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 1) out.push(`words cut in the button: ${e.textContent}`);
+    }
     return out;
   });
-  expect(bad).toEqual([]);
+  expect.soft(bad).toEqual([]);
+};
+/** Every big button of a trip screen is on the screen without scrolling, and nothing lies on it. */
+export const buttonsInView = async (page: Page) => {
+  const bad = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.tacts button, .pftiles button, .halves .pan > button, .chips button')].flatMap((b) => {
+    const r = b.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return r.top < 0 || r.bottom > innerHeight + 0.5 ? [`out of the screen by ${Math.round(r.bottom - innerHeight)}: ${b.textContent}`] : top && (b === top || b.contains(top)) ? [] : [`covered by ${top?.className}: ${b.textContent}`];
+  }));
+  expect.soft(bad).toEqual([]);
 };

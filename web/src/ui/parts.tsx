@@ -1,56 +1,9 @@
-/** Pieces shared by the Today screens. */
-import type { ReactNode } from 'react';
-import { effectiveDelay, fmt, stationName, type CrowdLevel, type Evaluation, type Option, type Settings, type Step } from '../core/index.ts';
-import { answerSeat, openPage, tellCrowd } from '../state/actions.ts';
-import { Icon, type IconName } from './icons.tsx';
-import { cx, Line } from './kit.tsx';
-import { orList, platformsOf, PLACES } from './platforms.ts';
+/** Pieces shared by More and the older pages. */
+import { effectiveDelay, fmt, stationName, type CrowdLevel, type Evaluation, type Option, type Settings } from '../core/index.ts';
+import { tellCrowd } from '../state/actions.ts';
+import { Line } from './kit.tsx';
 import { stationNow, useApp, type Trip } from '../state/store.ts';
 import { cardText, lateBy, NB, placeName, reachOf, seatRecord, wayText } from './text.ts';
-
-const STEP_ICON: Record<Step['id'], IconName> = { leave: 'home', station: 'walk', board: 'train', reach: 'man', getdown: 'man', place: 'office' };
-/** `ride`: he sits in a train until the next row. */
-export function StepRow({ time, name, sub, right, state, icon, ride, end, stop, last }: { time: string; name: string; sub?: string; right?: string; state: Step['state']; icon?: IconName; ride?: boolean; end?: boolean; stop?: boolean; last?: boolean }) {
-  return (
-    <li className={cx('step', state, end && 'end', sub && 'two', stop && 'stop', ride && 'ride', last && 'last')} aria-current={state === 'now' ? 'step' : undefined}>
-      <span className="dot" aria-hidden="true"><i>{state === 'done' ? <Icon name="tick" size={stop ? 13 : 18} /> : icon && <Icon name={icon} size={18} />}</i></span>
-      <span className="name">{name}{sub && <small>{sub}</small>}</span>
-      <span className="r"><span className="t">{time}</span>{right && <span className={cx('right', / late/.test(right) && 'late')}>{right}</span>}</span>
-    </li>
-  );
-}
-/** What is behind him is left out, only the last finished step stays. */
-export function Steps({ steps, option, seats }: { steps: Step[]; option: Option; seats?: string | null }) {
-  const sub = (s: Step) => {
-    if (s.state === 'done') return undefined;
-    if (seats && s.id === 'board' && s.legIndex === option.legs.length - 1 && option.legs.length > 1) return s.sub?.replace('seat chance', seats.charAt(0).toLowerCase() + seats.slice(1)) ?? seats;
-    const next = s.id === 'reach' && s.legIndex != null ? option.legs[s.legIndex + 1] : undefined;
-    return next && s.sub && !s.sub.startsWith('You would') && platformsOf(next).length > 0 && next.from !== 'PNVL' ? `${s.sub.replace(' calmly', '')}, platform${NB}${orList(platformsOf(next))}` : s.sub;
-  };
-  return (
-    <ol className="steps">
-      {steps.slice(Math.max(0, steps.findLastIndex((s) => s.state === 'done'))).map((s) => <StepRow key={s.key} time={fmt(s.time)} name={s.title} sub={sub(s)} right={s.right} state={s.state} end={s.end} ride={s.id === 'board'}
-        icon={s.id === 'leave' && (option.dir === 'home') ? 'office' : s.id === 'place' && option.dir === 'home' ? 'home' : STEP_ICON[s.id]} />)}
-    </ol>
-  );
-}
-
-export const Lines = ({ of }: { of: (string | null | undefined | false)[] }) => <>{of.filter(Boolean).map((t, i) => <div key={i}>{t}</div>)}</>;
-
-export function SeatRow({ seat }: { seat: 'seat' | 'standing' | null }) {
-  return (
-    <div className="seatrow" role="group" aria-label="Did you get a seat?">
-      <div>Did you get a seat?</div>
-      <div className="pair">
-        <button type="button" className="choice" aria-pressed={seat === 'seat'} onClick={() => answerSeat('seat')}>Seat</button>
-        <button type="button" className="choice" aria-pressed={seat === 'standing'} onClick={() => answerSeat('standing')}>Standing</button>
-      </div>
-    </div>
-  );
-}
-export const MapButton = ({ station, className = 'ghost', children = 'Platform map' }: { station: string; className?: string; children?: ReactNode }) => (PLACES.some((p) => p.code === station) ? (
-  <button type="button" className={`btn ${className}`} onClick={() => openPage({ name: 'platforms', station })}><Icon name="map" />{children}</button>
-) : null);
 
 /** One train he can switch to, as a line. */
 export function WayLine({ o, settings, full, plan, onTake }: { o: Option; settings: Settings; full: boolean; plan?: Option | null; onTake: (o: Option) => void }) {

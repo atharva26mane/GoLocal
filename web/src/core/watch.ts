@@ -8,6 +8,7 @@ import { lineSample } from './news.ts';
 import { usualPlan } from './options.ts';
 import { findRun } from './runs.ts';
 import { ifMissed } from './session.ts';
+import { stuckText, wayBack } from './stuck.ts';
 import { neighbours } from './signs.ts';
 import { asksBoard, boardGuess, boardText } from './board.ts';
 import { addDays, daysBetween, isWorkday, weekday } from './time.ts';
@@ -80,12 +81,18 @@ function offText(date: string, days: Days | undefined): string {
 
 function plainDay(a: WeekArgs, date: string | null, on: string): WatchDay {
   const days = date ? a.days : undefined, o = usualPlan({ tt: a.tt, date: on, settings: a.settings, days });
-  return { date, on: true, dir: 'office', ...(o ? morningOf(o, a.tt, on, a.settings, days) : NO_TRAINS), extra: [], holiday: null, board: boardOf(o, on, a), offText: null };
+  return { date, on: true, dir: 'office', ...(o ? morningOf(o, a.tt, on, a.settings, days) : NO_TRAINS), extra: [], holiday: null, board: boardOf(o, on, a), down: o ? downOf(blankSession(o, on, 0), on, a) : null, ask: !!o, offText: null };
 }
 
 /** The alert for the minute his short train comes in: where can it go now? */
 const boardOf = (o: Option | null, date: string, a: WeekArgs): string | null =>
   (o && asksBoard(o) ? boardText(boardGuess({ tt: a.tt, date, option: o, arr: o.legs[0]!.arr, days: a.boards ?? [] }), date) : null);
+
+/** "Get down": the station, his bag, and where he ends up when he can not get out. By the timetable, Android knows the delay. */
+function downOf(s: Session, date: string, a: WeekArgs): WatchDay['down'] {
+  const last = s.option!.legs.at(-1)!, b = wayBack(s, last.tripId, last.to, { tt: a.tt, date, now: 0, settings: a.settings, days: a.days });
+  return { station: last.to, bag: !!s.bag, stuck: b && stuckText(b) };
+}
 
 const bases = new WeakMap<Timetable, { key: string; days: WatchDay[]; routine: WatchDay }>();
 /** The days as they are without a running trip and without the switch of today. Worked out again only when something changes. */
@@ -114,7 +121,7 @@ function withTrip(base: WatchDay, session: Session, a: WeekArgs): WatchDay {
   if (lastTrip?.session === session && lastTrip.base === base && lastTrip.settings === a.settings) return lastTrip.day;
   const o = session.done ? null : session.option, date = session.date;
   let day: WatchDay;
-  if (!o?.legs.length) day = { ...base, dir: session.dir, ...NO_TRAINS, board: null };
+  if (!o?.legs.length) day = { ...base, dir: session.dir, ...NO_TRAINS, board: null, down: null, ask: false };
   else if (session.dir === 'office') day = { ...base, ...morningOf(o, a.tt, date, a.settings, a.days, session) };
   else day = {
     ...base, dir: 'home', legs: o.legs.map((l) => watchLeg(l, a.tt, date)), next: null, sample: lineSample(a.tt, date, session.startedAt), leaveAt: null,
@@ -124,6 +131,14 @@ function withTrip(base: WatchDay, session: Session, a: WeekArgs): WatchDay {
   const main = o?.legs[1];
   if (main) day.board = session.sameTrain || session.said?.includes(`on:${main.tripId}`) ? null : boardOf(o, date, a);
   else day.board = null;
+  if (o?.legs.length) {
+    // He is out, or he told that he could not: no more "Get down" for this train.
+    const last = o.legs.at(-1)!.tripId, out = !!session.said?.some((x) => x === 'there' || x === `off:${last}`) || session.stuck?.tripId === last;
+    day.down = out ? null : downOf(session, date, a); day.ask = !session.out && !session.downs;
+    const said = [...(session.said ?? []), ...(session.seat === 'seat' ? [`seat:${last}`] : [])];
+    // Also when it is empty: so Android learns that he took his only answer back.
+    day.said = said;
+  }
   lastTrip = { session, base, settings: a.settings, day };
   return day;
 }
@@ -146,5 +161,6 @@ export function watchWeek(a: WeekArgs): WatchWeek {
   return {
     v: 2, days, routine: base.routine, changeMin: s.changeMin, lateAlertMin: s.lateAlertMin, leaveLeadMin: s.leaveLeadMin, lastCallMin: s.lastCallMin,
     alerts: s.alerts, vibrate: s.vibrate, lockStep: s.lockStep, location: s.location, walkEndMin: { office: s.digToOfficeMin, home: s.homeWalkMin },
+    sounds: s.sounds, downLead: s.downLead,
   };
 }
