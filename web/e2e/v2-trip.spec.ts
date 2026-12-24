@@ -1,7 +1,7 @@
 /** Cards and questions during a trip, and the rule that nothing runs when nobody needs it. */
 import type { Page } from '@playwright/test';
 import type { PlaceCheck, Session, TripRecord } from '../src/core/index.ts';
-import { event, expect, hero, liveAsked, log, minute, NEWS, newsAsked, open, screen, setLive, stored, test, until, type Live } from './helpers.ts';
+import { event, expect, hero, liveAsked, log, minute, NEWS, newsAsked, open, own, screen, setLive, stored, test, there, until, type Live } from './helpers.ts';
 import { TRIPS } from './trips.ts';
 
 const btn = (p: Page, n: string | RegExp) => p.getByRole('button', { name: n }).first();
@@ -23,6 +23,7 @@ test('no sign of the 7:23: other trains, and "It is coming"', async ({ page }) =
   await expect(page.locator('.sub')).toHaveText('If the 7:23 to Panvel does not come');
   await expect(page.locator('.opt').first()).toContainText('No change');
   await event(page, 'back');
+  await there(page);
   await expect(big(page)).toHaveText('7:23'); // his plan stays until he picks
   await btn(page, 'It is coming').click();
   await expect(card(page, 'sign')).toHaveCount(0);
@@ -37,6 +38,7 @@ test('no sign: another train becomes the plan', async ({ page }) => {
   await btn(page, 'Show other trains').click();
   await btn(page, 'Take the 7:27').click();
   await screen(page, 'plan');
+  await there(page);
   await expect(big(page)).toHaveText('7:28'); // it runs 1 min late
   await expect(card(page, 'sign')).toHaveCount(0);
 });
@@ -90,16 +92,15 @@ test('alert "Harbour line is 22 min late" opens the sheet', async ({ page }) => 
   await screen(page, 'settings');
 });
 
-test('Left home: no last call, the button makes room for the map', async ({ page }) => {
+test('left home: no last call, and it is kept', async ({ page }) => {
   await open(page, '7:06');
-  await expect(btn(page, 'Left home')).toBeVisible();
+  await expect(btn(page, 'Yes, I left')).toBeVisible();
   await expect(page.locator('.step').first()).toContainText('Leave home');
-  await btn(page, 'Left home').click();
-  await expect(btn(page, 'Left home')).toHaveCount(0);
-  await expect(btn(page, 'Platform map')).toBeVisible();
+  await btn(page, 'Yes, I left').click();
+  await expect(btn(page, 'I reached the station')).toBeVisible();
   expect(await count(page, 'leftHome')).toBe(1);
   await page.reload();
-  await expect(btn(page, 'Left home')).toHaveCount(0);
+  await expect(btn(page, 'I reached the station')).toBeVisible();
   await until(page, '7:12');
   await expect(page.locator('.step').first()).toContainText('Left home');
 });
@@ -120,13 +121,13 @@ test('did you miss the 7:23: one look at 7:27, the answer decides', async ({ pag
   expect((await stored<PlaceCheck[]>(page, 'places'))[0]).toMatchObject({ answer: 'on' });
   await minute(page, 3);
   expect(await count(page, 'locate')).toBe(1);
-  await expect(big(page)).toHaveText('7:43');
+  await expect(own(page)).toHaveText('7:43');
 });
 
 test('missed it after the clock has moved on: the plan starts again at Khandeshwar', async ({ page }) => {
   await open(page, '7:26', { ...LOC, place: HERE });
   await until(page, '7:30');
-  await expect(big(page)).toHaveText('7:43'); // the clock thinks he is at Panvel
+  await expect(own(page)).toHaveText('7:43'); // the clock thinks he is at Panvel
   await card(page, 'place').getByRole('button', { name: 'Missed it' }).click();
   await expect(card(page, 'place')).toHaveCount(0);
   await screen(page, 'plan');
@@ -134,7 +135,7 @@ test('missed it after the clock has moved on: the plan starts again at Khandeshw
   const s = await stored<Session>(page, 'session');
   expect(s.missed).toEqual(['98029']);
   await btn(page, 'Undo').click();
-  await expect(big(page)).toHaveText('7:43');
+  await expect(own(page)).toHaveText('7:43');
 });
 
 test('he has left: no question. Location off: never a look', async ({ page }) => {
@@ -158,7 +159,7 @@ test('never left home: the trip is not saved', async ({ page }) => {
 test('"Missed it" on an alert counts only for the train of this moment', async ({ page }) => {
   await open(page, '7:24');
   await event(page, 'open', { screen: 'main', do: 'missed', tripId: '99018' });
-  await expect(big(page)).toHaveText('7:28');
+  await expect(hero(page)).toContainText('It reaches Panvel at 7:28');
   await event(page, 'open', { screen: 'main', do: 'missed', tripId: '98029' });
   await expect(big(page)).toHaveText('7:32');
   await event(page, 'open', { screen: 'main', do: 'missed', tripId: '98029' }); // tapped again later
@@ -209,9 +210,9 @@ test('tell someone: text, number, and only WhatsApp is opened', async ({ page })
 test('his own record on the cards and in Trips', async ({ page }) => {
   const trips = Array.from({ length: 10 }, (_, i) => ({ ...TRIPS[1]!, id: `t${i}`, date: `2026-12-${22 - i}`, seat: i === 4 ? 'standing' : 'seat', delayMin: 3 }));
   await open(page, '7:17', { storage: { trips } });
-  await expect(page.locator('.step', { hasText: 'Train to Thane' })).toContainText('Starts here, seat on 9 of 10 trips');
+  await expect(page.locator('.step', { hasText: 'the Thane train' })).toContainText('Starts here, seat on 9 of 10 trips');
   await until(page, '7:30');
-  await btn(page, 'I changed').click();
+  await btn(page, /^Somewhere else/).click();
   await expect(hero(page)).toContainText('Seat on 9 of 10 trips');
   await btn(page, 'Trips').click();
   await expect(page.locator('.trainrow').first()).toHaveText('7:43 from PanvelSeat 9 of 10, usually 3 min late10 trips');
@@ -236,7 +237,7 @@ test('hidden: no request, no look, no clock', async ({ page }) => {
   expect(await busy(page)).toBe(n);
   expect((await log(page)).length).toBe(all);
   expect(await page.evaluate(() => (window as unknown as { __timers: number }).__timers)).toBe(0);
-  await expect(big(page)).toHaveText('7:23'); // the clock stood still
+  await expect(hero(page)).toContainText('It is 7:18'); // the clock stood still
   await hide(page, false);
   await screen(page, 'train');
   expect(await busy(page)).toBeGreaterThan(n);

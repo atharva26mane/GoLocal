@@ -454,7 +454,7 @@ class EngineTest {
     @Test
     fun theStateSurvivesItsFile() {
         val s = AlertState(
-            wed, true, true, true, 441, 2, true, "Harbour line 12 min late", mapOf("a" to 5), setOf("a"), mapOf("a" to AlertState.Seen(5, 9L)),
+            wed, true, true, true, "a", 441, 2, true, "Harbour line 12 min late", mapOf("a" to 5), setOf("a"), mapOf("a" to AlertState.Seen(5, 9L)),
             setOf("b"), setOf("c"), setOf("d"), "KLMG", "office:a+b", "home", "office|x", 77L, wed.minusDays(1),
         )
         assertEquals(s, AlertState.parse(s.toJson(), wed))

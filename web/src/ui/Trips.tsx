@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { daySettings, fmt, stationName, yourTrains, type TripRecord } from '../core/index.ts';
-import { closeSheet, deleteTrip, openSheet } from '../state/actions.ts';
+import { closeSheet, deleteTrip, openPage, openSheet } from '../state/actions.ts';
 import { useApp } from '../state/store.ts';
-import { Sheet, Title } from './kit.tsx';
-import { cap, lateText, shortDate } from './text.ts';
+import { NavRow, Sheet, Title } from './kit.tsx';
+import { crowdName } from './parts.tsx';
+import { cap, lateText, mins, shortDate } from './text.ts';
 
 const seatText = (r: TripRecord) => (r.seat === 'seat' ? 'Seat' : r.seat === 'standing' ? 'Standing' : null);
 const place = (r: TripRecord) => `${r.dir === 'office' ? 'Office' : 'Home'} ${fmt(r.reachedAt)}`;
@@ -29,6 +30,7 @@ export function Trips() {
         <div className="stat"><b>{office.length ? `${early.length} of ${office.length}` : 'None'}</b><span>{office.length ? `days in office before ${fmt(officeBy)}` : 'office trips yet'}</span></div>
         <div className="stat"><b>{asked.length ? `${seats.length} of ${asked.length}` : 'None'}</b><span>{asked.length ? 'trips with a seat' : 'seat answers yet'}</span></div>
       </div>
+      <ul className="group gap"><NavRow label="Which train has a seat?" sub="Seat chance and crowd, from your trips" onClick={() => openPage({ name: 'crowd' })} /></ul>
       <YourTrains trips={trips} />
       <div className="triplist">
         {days.map((d) => (
@@ -73,12 +75,17 @@ export function TripSheet({ id }: { id: string }) {
     ...t.trains.map((x, i): [string, string] => [t.trains.length > 1 ? (i ? 'Second train' : 'First train') : 'Train', `${fmt(x.dep)} from ${stationName(x.from)}`]),
     ['Train was', lateText(t.delayMin)],
     ['Reached', place(t)],
-    ['Seat', seatText(t) ?? 'Not answered'],
+    ['Seat', seatText(t) ? `${seatText(t)}${t.seatAt && t.seatAt !== t.mainFrom ? ` from ${stationName(t.seatAt)}` : ''}` : 'Not answered'],
+    ...(t.stood ? [['Stood', mins(t.stood)] as [string, string]] : []),
+    ...(t.out ? [['Getting down', { easy: 'Easy', push: 'Had to push', stuck: 'Could not get down' }[t.out]] as [string, string]] : []),
     ...(mid && t.kind === 'seat' ? [[`At ${mid}`, t.sameTrain === 'same' ? 'Same train' : t.sameTrain === 'changed' ? 'Changed train' : 'Not answered'] as [string, string]] : []),
+    ...(t.became ? [['First train went on to', `${stationName(t.became.to)}${t.became.dep == null ? '' : ` ${fmt(t.became.dep)}`}`] as [string, string]] : []),
+    ...(t.pf ? [[`Platform of the ${fmt(t.mainDep)}`, t.pf] as [string, string]] : []),
   ];
   return (
     <Sheet title={`${fmt(t.mainDep)} from ${stationName(t.mainFrom)}`} onClose={closeSheet}>
       <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {t.crowd && <section className="crowdlist"><h3>Crowd at each station</h3>{t.crowd.map((c) => <div key={c.at}><span className="t">{fmt(c.t)}</span><span>{stationName(c.at)}</span><span className="meter" aria-hidden="true"><i className={`l${c.level}`} /></span><b>{crowdName(c.level)}</b></div>)}</section>}
       {sure ? (
         <div className="btns">
           <button type="button" className="btn mute" onClick={() => setSure(false)}>Keep it</button>

@@ -1,11 +1,11 @@
 /** The one store of the app. Everything the screens show comes from here, every change goes through commit(). */
 import { useSyncExternalStore } from 'react';
 import {
-  choicesFor, daySettings, evaluate, ifMissed, isOnDay, localDate, minutesOf, noSign, phase, recordFrom, seedTimetable, startOffice, tick, travelled, watchWeek,
-  type Backup, type Contact, type Ctx, type Days, type Evaluation, type Health, type Leg, type LineInfo, type LiveMap, type Option, type Phase, type PlaceCheck, type Reminder, type Session as CoreSession, type Settings, type Timetable, type TodayOverride, type TripChange, type TripRecord,
+  boardDays, choicesFor, daySettings, evaluate, ifMissed, isOnDay, localDate, minutesOf, noSign, phase, recordFrom, rideStops, say as sayTo, stageOf, seedTimetable, startOffice, tick, travelled, watchWeek,
+  type Backup, type Contact, type Ctx, type Days, type Evaluation, type Health, type Leg, type LineInfo, type LiveMap, type Option, type Phase, type PlaceCheck, type Reminder, type Session as CoreSession, type Stage, type StationCode, type Settings, type Timetable, type TodayOverride, type TripChange, type TripRecord,
 } from '../core/index.ts';
 import type { Dir, Where } from '../core/index.ts';
-import { native, save } from '../bridge.ts';
+import { load, native, save } from '../bridge.ts';
 import {
   readAsked, readContacts, readDays, readHealth, readLearn, readNoticeSeen, readPlaces, readRemind, readSession, readSettings, readSync, readTimetable, readToday, readTrips, readUpdate,
 } from './saved.ts';
@@ -25,7 +25,7 @@ export interface Update { day: string; info: UpdateInfo | null; busy?: boolean; 
 export type Tab = 'today' | 'trips' | 'settings';
 export type SettingsPage = 'works' | 'alerts' | 'location' | 'rules' | 'messages' | 'timetable' | 'backup' | 'update' | 'battery' | 'check';
 /** `up`: the page he came from, for the back button. */
-export type Page = ({ name: 'platforms'; station?: string } | { name: 'others'; tripId: string } | { name: 'aboard'; dir: Dir; where: Where; station?: string } | { name: 'live' | 'test' | 'changes' | 'days' | SettingsPage }) & { up?: Page };
+export type Page = ({ name: 'platforms'; station?: string } | { name: 'others'; tripId: string } | { name: 'aboard'; dir: Dir; where: Where; station?: string } | { name: 'live' | 'test' | 'changes' | 'days' | 'crowd' | SettingsPage }) & { up?: Page };
 export type SheetName =
   | { name: 'trip'; id: string } | { name: 'notOnTrain' }
   | { name: 'day'; date: string } | { name: 'contact'; id: Contact['id'] } | { name: 'restore'; backup: Backup }
@@ -184,7 +184,7 @@ function persist(s: State) {
   put('today', s.today, () => native().setToday(s.today ? JSON.stringify(s.today) : ''));
   put('remind', s.remind, () => native().setReminder(s.remind ? JSON.stringify(s.remind) : ''));
   // Today, the next days and the usual morning, so that every alarm is right without opening the app again.
-  const watch = JSON.stringify(watchWeek({ session: s.session, tt: s.tt, date: s.date, settings: s.settings, days: s.days, today: s.today, health: s.health, now: s.now, asked: s.asked }));
+  const watch = JSON.stringify(watchWeek({ session: s.session, tt: s.tt, date: s.date, settings: s.settings, days: s.days, today: s.today, health: s.health, now: s.now, asked: s.asked, boards: boardsOf(s) }));
   if (watch !== lastWatch) tellWatch(watch);
 }
 
@@ -265,14 +265,21 @@ export function reloadFromPhone(what: 'today' | 'timetable' | 'all') {
     for (const k of ['health', 'places', 'remind'] as const) if (saved[k] === state[k] && JSON.stringify(got[k]) !== JSON.stringify(state[k])) { state = { ...state, [k]: got[k] }; saved = { ...saved, [k]: got[k] }; }
   }
   commit(p);
+  takeLeft();
+}
+/** "Left home" on the alert while the app was closed. */
+export function takeLeft() {
+  const s = state;
+  if (!s.test && s.session && !s.session.done && s.session.dir === 'office' && !s.session.said?.includes('left') && load<unknown>('left', null) === s.date) commit({ session: { ...sayTo(s.session, 'left'), leftHome: true } });
 }
 
 /* ---------- derived ---------- */
-export interface Trip { session: Session; option: Option; ev: Evaluation; phase: Phase }
+export interface Trip { session: Session; option: Option; ev: Evaluation; phase: Phase; stage: Stage }
 const derive = memo((session: Session | null, live: LiveMap, tt: Timetable, date: string, now: number, settings: Settings): Trip | null => {
   if (!session?.option) return null;
   const ev = evaluate(session.option, live, tt, date, now, settings);
-  return { session, option: session.option, ev, phase: phase(session, ev, now, settings) };
+  const p = phase(session, ev, now, settings);
+  return { session, option: session.option, ev, phase: p, stage: stageOf(session, p, settings) };
 });
 /** The running trip with its delays and phase, or null. */
 export const tripOf = (s: State) => derive(s.session, s.live, s.tt, s.date, s.now, prefs(s));
@@ -286,6 +293,15 @@ export const choicesOf = (s: State): Option[] => (s.session ? chooseList(s.sessi
 const missList = memo((session: Session, live: LiveMap, tt: Timetable, date: string, now: number, settings: Settings) => ifMissed(session, { tt, date, now, settings, live }));
 /** Rows of "If you miss it". */
 export const backupsOf = (s: State): Option[] => (s.session?.option ? missList(s.session, s.live, s.tt, s.date, s.now, prefs(s)) : []);
+
+/** What the boards at Panvel and Thane showed on his days. */
+const boards = memo((trips: TripRecord[]) => boardDays(trips));
+export const boardsOf = (s: State) => boards(s.trips);
+/** The station of the long ride he is at now, or passed last. */
+export function stationNow(s: State, t: Trip): StationCode {
+  const stops = rideStops(t.option, t.ev, s.tt, s.live, s.now), at = stops.find((x) => x.state === 'now');
+  return (at && at.time <= s.now ? at : stops.findLast((x) => x.state === 'done') ?? stops[0])?.code ?? t.option.legs.at(-1)!.from;
+}
 
 /** The train he gets into next. Null when he sits in the last one or walks. */
 export function nextLeg(t: Trip | null): Leg | null {

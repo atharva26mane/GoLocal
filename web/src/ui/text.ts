@@ -1,7 +1,7 @@
 /** Small sentences for the screens. Short, calm words from the spec. Times and decisions come from core. */
 import {
   fmt, matchStation, recordOf, stationName,
-  type EvalLeg, type Evaluation, type Leg, type LiveTrain, type Option, type Settings, type Timetable, type TripRecord,
+  type Forecast, type EvalLeg, type Evaluation, type Leg, type LiveTrain, type Option, type Settings, type Timetable, type TripRecord,
 } from '../core/index.ts';
 import { orList, platformsOf } from './platforms.ts';
 
@@ -128,3 +128,14 @@ export function seatRecord(trips: TripRecord[], o: Option): string | null {
 }
 /** "1.2 MB" */
 export const sizeText = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`;
+
+export const seatTag = (f: Forecast) => (!f.seat.n ? 'Seat not known' : f.seat.yes * 10 >= f.seat.n * 6 ? 'Seat likely' : f.seat.yes * 10 >= f.seat.n * 4 ? 'Sometimes a seat' : 'Mostly standing');
+const LEVEL = ['empty', 'half full', 'full', 'packed'];
+/** "Seat on 4 of 5 trips, usually at Turbhe. Packed near Nerul. Easy to get down, 4 of 5." */
+export function forecastText(f: Forecast): string {
+  const outs = f.out.easy + f.out.push + f.out.stuck, out: string[] = [];
+  if (f.seat.n) out.push(`Seat on ${f.seat.yes} of ${f.seat.n} trips${f.seatAt ? `, usually at ${stationName(f.seatAt)}` : ''}.`);
+  if (f.peak) out.push(`${cap(LEVEL[f.peak.level - 1]!)} near ${stationName(f.peak.at)}.`);
+  if (outs) out.push(f.out.easy * 2 >= outs ? `Easy to get down, ${f.out.easy} of ${outs}.` : `You had to push out, ${outs - f.out.easy} of ${outs}. Go to the door early.`);
+  return out.join(' ');
+}

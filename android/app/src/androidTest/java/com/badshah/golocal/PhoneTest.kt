@@ -110,7 +110,7 @@ class PhoneTest {
     }
 
     private fun clean() {
-        for (key in listOf(Phone.TODAY, Phone.ALERT_STATE, Watches.DAYS, Reminder.KEY, Places.KEY, Wake.KEY, Health.KEY)) store.remove(key)
+        for (key in listOf(Phone.TODAY, Phone.ALERT_STATE, Watches.DAYS, "left", Reminder.KEY, Places.KEY, Wake.KEY, Health.KEY)) store.remove(key)
     }
 
     @After
@@ -279,6 +279,7 @@ class PhoneTest {
         press(Notifier.ID_LEAVE, "Left home")
         waitFor("the alert goes") { notes.activeNotifications.none { it.id == Notifier.ID_LEAVE } }
         assertNull("today stays on", store.get(Phone.TODAY))
+        assertEquals("the page can read it", "\"$today\"", store.get("left"))
 
         // Today must be on before "Leave today" can switch it off.
         store.set(Watches.DAYS, "{\"$today\":{\"kind\":\"work\"}}")
@@ -337,6 +338,28 @@ class PhoneTest {
         store.set(Phone.TODAY, TodayOverride(LocalDate.now(), false).toJson())
         Today.apply(app)
         waitFor("alerts are gone") { notes.activeNotifications.none { it.id == Notifier.ID_LATE } }
+    }
+
+    /** One minute before his first train comes in: where does it go now? */
+    @Test
+    fun b8_readTheBoard() {
+        val (first, _) = usual()
+        Events.visible = false
+        val words = "It can go to Goregaon 7:39, Thane 7:43 or CSMT 7:47. Yesterday it went to Goregaon. Then the 7:43 was on platform 3."
+        val week = Json.obj(store.get(Watches.WEEK))!!
+        Watches.save(store, Json.write(week + ("routine" to (Json.asMap(week["routine"])!! + ("board" to words)))))
+        val arrives = Phone.engine(app).routine.legs.first().arr
+        round(first)
+        assertEquals("not while the train is on its way", 0, round(arrives - 2).size)
+        val said = round(arrives - 1).single()
+        assertEquals("Panvel: read the board", said.title)
+        assertEquals(words, said.text)
+        waitFor("the alert") { titles().any { it.startsWith(said.title) } }
+        val shown = notes.activeNotifications.single { it.id == Notifier.ID_BOARD }.notification
+        assertEquals(Notifier.BOARD, shown.channelId)
+        assertEquals("it rings", NotificationManager.IMPORTANCE_HIGH, notes.getNotificationChannel(Notifier.BOARD).importance)
+        shade("13-read-the-board")
+        assertEquals("once", 0, round(arrives).size)
     }
 
     @Test

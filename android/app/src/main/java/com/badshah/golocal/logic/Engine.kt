@@ -173,6 +173,13 @@ class WatchEngine(
         return if (off || p.leaveAt == null) null else (p.leaveAt + week.lastCallMin).takeIf { it < leaves(first, s) }
     }
 
+    /** One minute before his first train comes in: where does it go now? */
+    private fun boardAt(p: DayPlan, s: AlertState): Int? {
+        val first = p.legs.first()
+        val off = !week.alerts || p.day.board == null || p.legs.size < 2 || p.legs.any { !it.runs } || s.boardDone == first.tripId || s.asleep == p.key
+        return if (off) null else (arrives(first, s) - 1).takeIf { it < leaves(p.legs[1], s) }
+    }
+
     /** Departures and arrivals. The end of the last ride needs no wake-up: Android takes the notification away by itself. */
     private fun stepMoments(p: DayPlan, s: AlertState): List<Int> =
         if (!showsStep(p, s)) emptyList()
@@ -188,6 +195,7 @@ class WatchEngine(
         val out = ArrayList<Moment>()
         if (p.leaveAt != null && !s.leaveDone) out.add(Moment(p.leaveAt, week.alerts))
         lastCallAt(p, s)?.let { out.add(Moment(it, true)) }
+        boardAt(p, s)?.let { out.add(Moment(it, true)) }
         val steps = stepMoments(p, s)
         steps.forEach { out.add(Moment(it, false)) }
         for (i in p.legs.indices) {
@@ -265,10 +273,16 @@ class WatchEngine(
         val s = before.on(date)
         val silence = Outcome(s, emptyList())
         val p = planFor(date) ?: return silence
-        val leaveAt = p.leaveAt
-        if (!week.alerts || leaveAt == null) return silence
         val soon = now.plusSeconds(30)
         val first = p.legs.first()
+        val board = boardAt(p, s)
+        if (board != null && soon >= atMinute(date, board) && now < atMinute(date, leaves(p.legs[1], s))) {
+            // He is in the train, so the leave alerts are over.
+            val at = stationName(first.to)
+            return Outcome(s.copy(boardDone = first.tripId, leaveDone = true, lastCallDone = true), listOf(Alert(Alert.Kind.BOARD, "$at: read the board", p.day.board.orEmpty(), "main", 0, first.tripId)))
+        }
+        val leaveAt = p.leaveAt
+        if (!week.alerts || leaveAt == null) return silence
         if (!s.leaveDone) {
             if (soon < atMinute(date, leaveAt) || now >= atMinute(date, first.dep)) return silence
             val (alert, since) = leaveAlert(p, s)

@@ -4,7 +4,7 @@ import java.time.LocalDate
 
 /** [screen]: main, choose or line. [tripId]: the train it is about, for the buttons. */
 data class Alert(val kind: Kind, val title: String, val text: String, val screen: String, val slot: Int, val tripId: String? = null) {
-    enum class Kind { LEAVE, LATE, UPDATE, LINE, SIGN, PLACE, REMINDER }
+    enum class Kind { LEAVE, LATE, UPDATE, LINE, SIGN, PLACE, REMINDER, BOARD }
 }
 
 /** What was already done and said today, so that nothing is done or said twice. */
@@ -14,6 +14,8 @@ data class AlertState(
     val lastCallDone: Boolean = false,
     /** He pressed "Left home" or opened the app: no last call. */
     val answered: Boolean = false,
+    /** The train for which "Look at the board" was said. */
+    val boardDone: String? = null,
     /** Minute of the last look at the live site. */
     val lastCheck: Int? = null,
     /** How often the news were asked for, and whether they came. */
@@ -51,7 +53,7 @@ data class AlertState(
 
     fun toJson(): String = Json.write(
         linkedMapOf(
-            "date" to date.toString(), "leaveDone" to leaveDone, "lastCallDone" to lastCallDone, "answered" to answered,
+            "date" to date.toString(), "leaveDone" to leaveDone, "lastCallDone" to lastCallDone, "answered" to answered, "boardDone" to boardDone,
             "lastCheck" to lastCheck, "lineTries" to lineTries, "lineDone" to lineDone, "lineWords" to lineWords,
             "told" to told, "toldMissed" to toldMissed.toList(),
             "seen" to seen.mapValues { linkedMapOf("delay" to it.value.delay, "at" to it.value.at) },
@@ -75,7 +77,7 @@ data class AlertState(
                 if (delay != null) seen[k] = Seen(delay, s.long("at") ?: 0L)
             }
             return AlertState(
-                date, o.flag("leaveDone") == true, o.flag("lastCallDone") == true, o.flag("answered") == true,
+                date, o.flag("leaveDone") == true, o.flag("lastCallDone") == true, o.flag("answered") == true, o.text("boardDone"),
                 o.whole("lastCheck"), o.whole("lineTries") ?: 0, o.flag("lineDone") == true, o.text("lineWords"),
                 told, words("toldMissed"), seen, words("silent"), words("toldSign"), words("placeDone"),
                 o.text("placeAsked"), o.text("asleep"), o.text("stepGone"), o.text("stepShown"),

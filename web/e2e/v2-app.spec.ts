@@ -1,11 +1,10 @@
 /** Settings of V2, backup, new version, battery, test mode, and a phone that comes from V1. */
 import type { Page } from '@playwright/test';
 import type { Backup, WatchWeek } from '../src/core/index.ts';
-import { event, expect, hero, log, open, screen, settings, stored, test, until } from './helpers.ts';
+import { event, expect, log, open, screen, settings, stored, test, until } from './helpers.ts';
 import { TRIPS } from './trips.ts';
 
 const btn = (p: Page, n: string | RegExp) => p.getByRole('button', { name: n }).first();
-const big = (p: Page) => hero(p).locator('.hero-time');
 const back = (p: Page) => btn(p, 'Back').click();
 
 test('a phone that comes from V1 opens with everything', async ({ page }) => {
@@ -177,7 +176,7 @@ test('test mode shows every card of the special days and keeps the phone as it w
   await settings(page);
   const before = await phone(), n = (await log(page)).length;
   for (const [row, id, text, tap] of [
-    [/^Last call/, 'call', /Last call for the 7:23.*Leave now, or take the 7:32/, 'Left home'], [/^No sign/, 'sign', /No sign of your 7:23/, 'It is coming'],
+    [/^Last call/, 'call', /Last call for the 7:23.*Leave now, or take the 7:32/, 'Yes, I left'], [/^No sign/, 'sign', /No sign of your 7:23/, 'It is coming'],
     [/^Did I miss it/, 'place', /Did you miss the 7:23/, 'Missed it'], [/^Problem on the line/, 'notice', /Block notice/, 'Hide'],
     [/^Is the office closed/, 'holiday', /is Christmas/, 'Closed'], [/^Train pass ends/, 'pass', /ends on/, 'Renewed'],
   ] as const) {
@@ -201,7 +200,7 @@ test('damaged V2 files never stop the app', async ({ page }) => {
   for (const [k, x] of [['days', '{"2026-12-23":{"kind":"party"},"x":5}'], ['days', '['], ['health', '{"badDays":"x"}'], ['places', '[null,{"date":5}]'], ['contacts', '{"a":1}'], ['remind', '{"date":"2026-12-23"}'], ['asked', '3'], ['noticeSeen', '{}'], ['wakes', '[1,null]'], ['update', '{"day":5}'], ['settings', '{"location":"moon","passUntil":"soon","lastCallMin":99,"wakeBeforeMin":"x"}']]) {
     await page.evaluate(([key, v]) => { localStorage.clear(); localStorage.setItem('gl:' + key, v!); }, [k, x]);
     await page.reload();
-    await expect(big(page)).toHaveText('7:43');
+    await expect(page.locator('.answer.hot b')).toHaveText('7:43');
     await settings(page, /^Battery/);
     await btn(page, /^Today$/).click();
     await page.locator('.brandbtn').click();

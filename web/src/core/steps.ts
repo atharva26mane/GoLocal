@@ -15,8 +15,28 @@ export function leaveTime(s: Session, o: Option, settings: Settings): number | n
   return s.chosenAt == null || s.chosenAt < s.startedAt ? o.legs[0]!.dep - settings.leaveLeadMin : s.startedAt;
 }
 
-/** A train is still "to board" during its departure minute, so 7:23 turns into "on the train" at 7:24. */
+const PHASES: Phase[] = ['before', 'board1', 'ride1', 'change', 'ride2', 'walk', 'done'];
+export const hasSaid = (s: Session, what: string): boolean => !!s.said?.includes(what);
+
+/** How far he is by his own words. */
+function saidPhase(s: Session, o: Option): Phase | null {
+  const first = o.legs[0]!, last = o.legs[o.legs.length - 1]!, two = o.legs.length > 1, said = (x: string) => hasSaid(s, x);
+  if (said('there')) return 'done';
+  if (said(`off:${last.tripId}`)) return 'walk';
+  if (said(`on:${last.tripId}`)) return 'ride2';
+  if (two && said(`off:${first.tripId}`)) return 'change';
+  if (two && said(`on:${first.tripId}`)) return 'ride1';
+  return said(`at:${first.from}`) ? 'board1' : null;
+}
+
+/** Where he is: by the clock and the delays, or further on when he said so. */
 export function phase(session: Session, evaluation: Evaluation, now: number, settings: Settings): Phase {
+  const p = clockPhase(session, evaluation, now, settings), said = session.option && !session.done ? saidPhase(session, session.option) : null;
+  return said && PHASES.indexOf(said) > PHASES.indexOf(p) ? said : p;
+}
+
+/** A train is still "to board" during its departure minute, so 7:23 turns into "on the train" at 7:24. */
+function clockPhase(session: Session, evaluation: Evaluation, now: number, settings: Settings): Phase {
   if (session.done) return 'done';
   const o = session.option, legs = evaluation.legs;
   if (!o || !legs.length) return 'before';
@@ -32,6 +52,29 @@ export function phase(session: Session, evaluation: Evaluation, now: number, set
   return t < evaluation.reachPlace ? 'walk' : 'done';
 }
 
+/**
+ * The question of this moment.
+ *   home: has he left?   walk: is he at the station?   station: did he get on?   ride1, ride2: `sure` when he said he is on it
+ *   where: the short train is at its end, where does it go now?   stay: it goes his way   change: another train
+ */
+export type Stage = 'home' | 'walk' | 'station' | 'ride1' | 'where' | 'stay' | 'change' | 'ride2' | 'last' | 'done';
+export function stageOf(session: Session, p: Phase, settings: Settings): Stage {
+  const o = session.option;
+  if (!o || p === 'done') return 'done';
+  if (p === 'before' || p === 'board1') {
+    if (leaveTime(session, o, settings) == null || hasSaid(session, `at:${o.legs[0]!.from}`)) return 'station';
+    return session.dir === 'home' || hasSaid(session, 'left') ? 'walk' : 'home';
+  }
+  if (p === 'change') {
+    const at = o.legs[o.legs.length - 1]!.from;
+    return at !== 'PNVL' && at !== 'TNA' ? 'change' : session.sameTrain === 'same' ? 'stay' : session.sameTrain ? 'change' : 'where';
+  }
+  return p === 'walk' ? 'last' : p;
+}
+/** He said that he is on this train. Else the clock says it, and the app asks. */
+export const isSure = (s: Session, tripId: string): boolean =>
+  hasSaid(s, `on:${tripId}`) || hasSaid(s, `off:${tripId}`) || (s.option?.legs.at(-1)?.tripId === tripId && (s.sameTrain === 'same' || s.seat != null));
+
 const late = (d: number) => (d > 0 ? `${d} min late` : undefined);
 
 export function stepsFor(session: Session, evaluation: Evaluation, now: number, settings: Settings, days?: Days): Step[] {
@@ -39,7 +82,7 @@ export function stepsFor(session: Session, evaluation: Evaluation, now: number, 
   if (!o || !o.legs.length) return [];
   const steps: Step[] = [], legs = evaluation.legs, home = session.dir === 'home';
   const p = phase(session, evaluation, now, settings);
-  const past = (...ps: Phase[]) => !ps.includes(p);
+  const past = (...ps: Phase[]) => !ps.includes(p), stage = stageOf(session, p, settings);
   const add = (key: string, id: StepId, legIndex: number | null, sched: number, delay: number, title: string, extra: Partial<Step> = {}) => {
     const step: Step = { key, id, legIndex, time: sched + delay, sched, delay, title, state: 'next' };
     if (extra.sub) step.sub = extra.sub;
@@ -49,10 +92,15 @@ export function stepsFor(session: Session, evaluation: Evaluation, now: number, 
   };
 
   const missed = session.missedLegs?.[session.missedLegs.length - 1], leave = leaveTime(session, o, settings);
-  if (missed) add('missed', 'leave', null, missed.dep, 0, 'Missed');
-  else if (leave != null) add('leave', 'leave', null, leave, 0, home ? 'Left office' : past('before') ? 'Left home' : 'Leave home');
+  if (missed) add('missed', 'leave', null, Math.min(missed.dep, legs[0]!.dep), 0, 'Missed');
+  else if (leave != null) {
+    add('leave', 'leave', null, leave, 0, home ? 'Left office' : stage === 'home' ? 'Leave home' : 'Left home');
+    const walk = home ? settings.digToOfficeMin : settings.homeWalkMin, first = o.legs[0]!;
+    add('station', 'station', null, Math.min(leave + walk, legs[0]!.dep), 0, `${stage === 'home' || stage === 'walk' ? 'Reach' : 'Reached'} ${stationName(first.from)} station`, { sub: `${walk} min walk` });
+  }
   else add('leave', 'leave', null, Math.min(session.chosenAt ?? session.startedAt, legs[0]!.dep), 0, `At ${stationName(o.legs[0]!.from)}`);
 
+  const boarded = past('before', 'board1') ? (past('ride1', 'change') ? o.legs.length : 1) : 0; // trains he is on or was on
   o.legs.forEach((l, i) => {
     const e = legs[i]!, lastLeg = i === o.legs.length - 1;
     // His stop on short trains, the name on the indicator for the long one.
@@ -61,9 +109,9 @@ export function stepsFor(session: Session, evaluation: Evaluation, now: number, 
       l.startsHere && lastLeg ? 'Starts here, seat chance' : lastLeg ? 'May have to stand' : '',
       l.mayNotRun ? 'May not run every day' : '',
     ].filter(Boolean).join('. ');
-    add(`board-${i}`, 'board', i, l.dep, e.delay, `Train to ${stationName(towards)}`, { sub, right: late(e.delay) });
+    add(`board-${i}`, 'board', i, l.dep, e.delay, `${i < boarded ? 'Got on' : 'Get on'} the ${stationName(towards)} train`, { sub, right: late(e.delay) });
     if (lastLeg) {
-      add('getdown', 'getdown', i, l.arr, e.delay, `Get down at ${stationName(l.to)}`);
+      add('getdown', 'getdown', i, l.arr, e.delay, `${p === 'walk' || p === 'done' ? 'Got' : 'Get'} down at ${stationName(l.to)}`);
       return;
     }
     const next = legs[i + 1]!, gap = next.dep - e.arr;
@@ -78,7 +126,7 @@ export function stepsFor(session: Session, evaluation: Evaluation, now: number, 
     end: true, right: home ? undefined : diff > 0 ? `${diff} min early` : diff < 0 ? `${-diff} min late` : 'On time',
   });
 
-  const nowKey = ({ before: 'leave', board1: 'board-0', ride1: 'reach-0', change: 'board-1', ride2: 'getdown', walk: 'place', done: '' } as const)[p];
+  const nowKey = ({ home: 'leave', walk: 'station', station: 'board-0', ride1: 'reach-0', where: 'board-1', stay: 'board-1', change: 'board-1', ride2: 'getdown', last: 'place', done: '' } as const)[stage];
   const at = p === 'done' ? steps.length : steps.findIndex((x) => x.key === nowKey);
   steps.forEach((x, i) => { x.state = i < at ? 'done' : i === at ? 'now' : 'next'; });
   // A report about a train he has left already can still grow. What is behind him was never later than what came next.

@@ -3,6 +3,7 @@ import type { Backup, Contact, Days, Settings, TripRecord } from './types.ts';
 import type { BackupInput } from './params.ts';
 import { defaultSettings } from './settings.ts';
 import { addDays } from './time.ts';
+import { notesOf } from './notes.ts';
 
 const MAX_TEXT = 5_000_000, MAX_TRIPS = 400;
 
@@ -71,7 +72,7 @@ export function readBackup(text: string): Backup | null {
   if (twice(x.trips) || twice(x.contacts)) return null;
   const trips = x.trips.slice(0, MAX_TRIPS).map((t) => ({
     id: t.id, date: t.date, dir: t.dir, kind: t.kind, trains: (t.trains as Json[]).map((l) => ({ tripId: l.tripId, dep: l.dep, from: l.from })),
-    mainDep: t.mainDep, mainFrom: t.mainFrom, reachedAt: t.reachedAt, delayMin: t.delayMin, seat: t.seat, sameTrain: t.sameTrain,
+    mainDep: t.mainDep, mainFrom: t.mainFrom, reachedAt: t.reachedAt, delayMin: t.delayMin, seat: t.seat, sameTrain: t.sameTrain, ...notesOf(t),
   })) as TripRecord[];
   const contacts = x.contacts.map((c) => ({ id: c.id, name: c.name, phone: c.phone })) as Contact[];
   return { app: 'GoLocal', v: 1, savedAt: x.savedAt, settings, trips, learn, days, contacts, asked };

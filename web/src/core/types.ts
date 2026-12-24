@@ -94,7 +94,7 @@ export interface LiveTrain {
 }
 export type LiveMap = Record<string, LiveTrain|undefined>;
 
-export type StepId = 'leave'|'board'|'reach'|'getdown'|'place';
+export type StepId = 'leave'|'station'|'board'|'reach'|'getdown'|'place';
 export interface Step {
   key: string; id: StepId; legIndex: number|null;
   time: number;             // expected (timetable + delay)
@@ -115,6 +115,20 @@ export interface Session {
   from?: StationCode;
   /** he was at the station or in the train already when this plan began, so no walk to it is counted */
   here?: true;
+  /**
+   * What he told the app on the way: 'left' (home or office), 'at:KLMG', 'on:98029', 'off:98029', 'there'. It counts more
+   * than the clock when it is further on. By station and train, so it stays right when the plan changes.
+   */
+  said?: string[];
+  /** how full the long train was, each time he tapped it */
+  crowd?: CrowdNote[];
+  /** where and when he got his seat. The station where he got in: a seat from the start */
+  seatAt?: StationCode; seatT?: number;
+  out?: OutAnswer;
+  /** where the short train went on from Panvel or Thane, as he read it on the board */
+  became?: Became;
+  /** platform on which he found the long train */
+  pf?: string;
   /** the train he said he is in. Without a live report its delay stays the one worked out from his station */
   told?: string;
   /** minutes he still has to walk to that station: he is at home and has not picked his first train yet */
@@ -128,7 +142,16 @@ export interface Session {
   /** last delay seen per train, so the trip record is right after the live report is gone */
   delays?: Record<string, number>;
 }
-export interface TripRecord {
+/** 1 empty, 2 some standing, 3 full, 4 packed */
+export type CrowdLevel = 1|2|3|4;
+export interface CrowdNote { at: StationCode; t: number; level: CrowdLevel }
+/** getting down: easy, he had to push, he could not */
+export type OutAnswer = 'easy'|'push'|'stuck';
+/** dep null: he only knows that it went somewhere else */
+export interface Became { to: StationCode; dep: number|null }
+/** What a trip teaches beyond its times. Every field only when he told it. */
+export interface TripNotes { crowd?: CrowdNote[]; seatAt?: StationCode; /** minutes he stood */ stood?: number; out?: OutAnswer; became?: Became; pf?: string }
+export interface TripRecord extends TripNotes {
   id: string; date: string; dir: Dir; kind: OptionKind;
   trains: { tripId: string; dep: number; from: StationCode }[];
   mainDep: number; mainFrom: StationCode;    // the long train
@@ -165,6 +188,8 @@ export interface WatchDay {
   /** extra sentences for the leave alert, e.g. "Today is Christmas." "Your train pass ends on Monday." */
   extra: string[];
   holiday?: string|null;
+  /** words of the alert "Look at the board" when the first train comes in, null: no question there */
+  board?: string|null;
   /** why it is off, for the widget */
   offText?: string|null;
 }

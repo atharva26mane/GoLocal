@@ -1,19 +1,21 @@
 /** Pieces shared by the Today screens. */
 import type { ReactNode } from 'react';
-import { effectiveDelay, fmt, type EvalLeg, type Evaluation, type Option, type Settings, type Step } from '../core/index.ts';
-import { answerSeat, openPage } from '../state/actions.ts';
+import { effectiveDelay, fmt, stationName, type CrowdLevel, type Evaluation, type Option, type Settings, type Step } from '../core/index.ts';
+import { answerSeat, openPage, tellCrowd } from '../state/actions.ts';
+import { Icon, type IconName } from './icons.tsx';
 import { cx, Line } from './kit.tsx';
 import { orList, platformsOf, PLACES } from './platforms.ts';
-import { useApp } from '../state/store.ts';
+import { stationNow, useApp, type Trip } from '../state/store.ts';
 import { cardText, lateBy, NB, placeName, reachOf, seatRecord, wayText } from './text.ts';
 
-export function StepRow({ time, name, sub, right, state, end, stop, last }: { time: string; name: string; sub?: string; right?: string; state: Step['state']; end?: boolean; stop?: boolean; last?: boolean }) {
+const STEP_ICON: Record<Step['id'], IconName> = { leave: 'home', station: 'walk', board: 'train', reach: 'man', getdown: 'man', place: 'office' };
+/** `ride`: he sits in a train until the next row. */
+export function StepRow({ time, name, sub, right, state, icon, ride, end, stop, last }: { time: string; name: string; sub?: string; right?: string; state: Step['state']; icon?: IconName; ride?: boolean; end?: boolean; stop?: boolean; last?: boolean }) {
   return (
-    <li className={cx('step', state, end && 'end', sub && 'two', stop && 'stop', last && 'last')} aria-current={state === 'now' ? 'step' : undefined}>
-      <span className="t">{time}</span>
-      <span className="dot" aria-hidden="true"><i /></span>
+    <li className={cx('step', state, end && 'end', sub && 'two', stop && 'stop', ride && 'ride', last && 'last')} aria-current={state === 'now' ? 'step' : undefined}>
+      <span className="dot" aria-hidden="true"><i>{state === 'done' ? <Icon name="tick" size={stop ? 13 : 18} /> : icon && <Icon name={icon} size={18} />}</i></span>
       <span className="name">{name}{sub && <small>{sub}</small>}</span>
-      <span className={cx('right', right && / late/.test(right) && 'late')}>{right}</span>
+      <span className="r"><span className="t">{time}</span>{right && <span className={cx('right', / late/.test(right) && 'late')}>{right}</span>}</span>
     </li>
   );
 }
@@ -27,15 +29,13 @@ export function Steps({ steps, option, seats }: { steps: Step[]; option: Option;
   };
   return (
     <ol className="steps">
-      {steps.slice(Math.max(0, steps.findLastIndex((s) => s.state === 'done'))).map((s) => <StepRow key={s.key} time={fmt(s.time)} name={s.title} sub={sub(s)} right={s.right} state={s.state} end={s.end} />)}
+      {steps.slice(Math.max(0, steps.findLastIndex((s) => s.state === 'done'))).map((s) => <StepRow key={s.key} time={fmt(s.time)} name={s.title} sub={sub(s)} right={s.right} state={s.state} end={s.end} ride={s.id === 'board'}
+        icon={s.id === 'leave' && (option.dir === 'home') ? 'office' : s.id === 'place' && option.dir === 'home' ? 'home' : STEP_ICON[s.id]} />)}
     </ol>
   );
 }
 
 export const Lines = ({ of }: { of: (string | null | undefined | false)[] }) => <>{of.filter(Boolean).map((t, i) => <div key={i}>{t}</div>)}</>;
-
-/** White corner of the big card while he rides. Nothing when there is no live report. */
-export const LatePill = ({ e }: { e: EvalLeg }) => (e.source === 'none' ? null : <div className={cx('pill', e.delay === 0 && 'ok')}>{e.delay > 0 ? `${e.delay} min late` : 'On time'}</div>);
 
 export function SeatRow({ seat }: { seat: 'seat' | 'standing' | null }) {
   return (
@@ -49,7 +49,7 @@ export function SeatRow({ seat }: { seat: 'seat' | 'standing' | null }) {
   );
 }
 export const MapButton = ({ station, className = 'ghost', children = 'Platform map' }: { station: string; className?: string; children?: ReactNode }) => (PLACES.some((p) => p.code === station) ? (
-  <button type="button" className={`btn ${className}`} onClick={() => openPage({ name: 'platforms', station })}>{children}</button>
+  <button type="button" className={`btn ${className}`} onClick={() => openPage({ name: 'platforms', station })}><Icon name="map" />{children}</button>
 ) : null);
 
 /** One train he can switch to, as a line. */
@@ -75,6 +75,24 @@ export function OptionCard({ o, ev, settings, title, tag, onTake }: { o: Option;
       </div>
       <ul className="legs">{c.legs.map((l, i) => <li key={i}><b>{l.t}</b><span>{l.text}</span></li>)}</ul>
       <button type="button" className="btn solid" onClick={() => onTake(o)}>Take the {fmt(o.legs[0]!.dep)}</button>
+    </section>
+  );
+}
+
+/* ---------- crowd ---------- */
+export const CROWD: { v: CrowdLevel; n: string; short: string }[] = [{ v: 1, n: 'Empty', short: 'Empty' }, { v: 2, n: 'Some standing', short: 'Some' }, { v: 3, n: 'Full', short: 'Full' }, { v: 4, n: 'Packed', short: 'Pack' }];
+export const crowdName = (l: CrowdLevel) => CROWD[l - 1]!.n;
+/** One tap says how full it is. It counts for the station he is at. */
+export function CrowdCard({ trip }: { trip: Trip }) {
+  const s = useApp((x) => x), at = stationNow(s, trip), notes = trip.session.crowd ?? [], now = notes.find((c) => c.at === at)?.level;
+  return (
+    <section className="card crowd">
+      <h2>Crowd now<small>{notes.length ? `Near ${stationName(at)}` : `Near ${stationName(at)}. One tap, whenever you like`}</small></h2>
+      <div className="levels" role="group" aria-label="How crowded is it?">
+        {CROWD.map((c) => (
+          <button key={c.v} type="button" aria-pressed={now === c.v} onClick={() => tellCrowd(c.v)}><span className="heads" aria-hidden="true">{[1, 2, 3, 4].map((k) => <i key={k} className={k <= c.v ? 'on' : undefined} />)}</span>{c.n}</button>
+        ))}
+      </div>
     </section>
   );
 }

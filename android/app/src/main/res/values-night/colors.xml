@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The same colours as DARK in docs/screens/gen.py. Names that are missing here stay as in values/colors.xml -->
+<!-- The same colours as in web/src/styles/app.css. Names that are missing here stay as in values/colors.xml -->
 <resources>
-    <color name="paper">#0C1716</color>
-    <color name="accent">#63CBC3</color>
+    <color name="paper">#070D2B</color>
+    <color name="accent">#A9BAFF</color>
 
-    <color name="widget_off">#162625</color>
-    <color name="widget_off_title">#E8F2F0</color>
-    <color name="widget_off_sub">#A3B8B5</color>
-    <color name="widget_off_track">#5B706D</color>
-    <color name="widget_off_thumb">#E8F2F0</color>
+    <color name="widget_off">#131C4C</color>
+    <color name="widget_off_title">#EEF1FF</color>
+    <color name="widget_off_sub">#B3BEEE</color>
+    <color name="widget_off_track">#46569F</color>
+    <color name="widget_off_thumb">#EEF1FF</color>
 </resources>

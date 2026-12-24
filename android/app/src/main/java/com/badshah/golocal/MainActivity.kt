@@ -332,11 +332,11 @@ class MainActivity : Activity() {
 
     private fun paper(dark: Boolean): Int = if (dark) PAPER_DARK else PAPER_LIGHT
 
-    /** Icon colours of the system bars, and the colour behind the page. */
+    /** The page is blue by day and nearly black at night, so the icons of the system bars are always white. */
     internal fun paint(dark: Boolean) {
         val control = WindowCompat.getInsetsController(window, window.decorView)
-        control.isAppearanceLightStatusBars = !dark
-        control.isAppearanceLightNavigationBars = !dark
+        control.isAppearanceLightStatusBars = false
+        control.isAppearanceLightNavigationBars = false
         root.setBackgroundColor(paper(dark))
         page?.setBackgroundColor(paper(dark))
     }
@@ -555,8 +555,8 @@ class MainActivity : Activity() {
         private const val FREE_AFTER_MS = 15 * 60_000L
         private const val NOT_ALLOWED = "{\"error\":\"permission\"}"
         private val SCREENS = setOf("main", "choose", "line", "settings")
-        private const val PAPER_LIGHT = 0xFFEDF3F2.toInt()
-        private const val PAPER_DARK = 0xFF0C1716.toInt()
+        private const val PAPER_LIGHT = 0xFF1238E8.toInt()
+        private const val PAPER_DARK = 0xFF070D2B.toInt()
         private val EDGES = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
     }
 }

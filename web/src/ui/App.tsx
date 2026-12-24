@@ -5,6 +5,7 @@ import { cancelTrip, closeSheet, goBack, goTab, missed, openAboard, stillAtStart
 import { tripOf, useApp, type Page, type Tab } from '../state/store.ts';
 import { Aboard } from './Aboard.tsx';
 import { LineSheet } from './Cards.tsx';
+import { CrowdPage } from './Crowd.tsx';
 import { Days, DaySheet } from './Days.tsx';
 import { Sheet } from './kit.tsx';
 import { LiveCheck } from './LiveCheck.tsx';
@@ -46,6 +47,7 @@ function PageView({ page }: { page: Page }) {
     case 'test': return <TestTime />;
     case 'changes': return <Changes onBack={goBack} />;
     case 'days': return <Days />;
+    case 'crowd': return <CrowdPage />;
     case 'works': return <WorksPage />;
     case 'alerts': return <AlertsPage />;
     case 'location': return <LocationPage />;

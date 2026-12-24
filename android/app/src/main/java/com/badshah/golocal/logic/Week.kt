@@ -52,6 +52,8 @@ data class WatchDay(
     val extra: List<String> = emptyList(),
     /** The public holiday on this date. */
     val holiday: String? = null,
+    /** Where his first train can go when it comes in. Null: nothing to ask there. */
+    val board: String? = null,
 ) {
     companion object {
         /** Null when something is wrong with it. A day with a wrong date must never become the usual morning. */
@@ -73,6 +75,7 @@ data class WatchDay(
                 from, o.whole("windowUntil")?.takeIf { it > from } ?: (from + WatchWeek.LONGEST_TRIP),
                 o.list("extra").orEmpty().filterIsInstance<String>().filter { it.isNotBlank() }.take(MAX_EXTRA),
                 o.text("holiday")?.takeIf { it.isNotBlank() },
+                o.text("board")?.takeIf { it.isNotBlank() }?.take(MAX_BOARD),
             )
         }
 
@@ -81,6 +84,7 @@ data class WatchDay(
         private const val MAX_LEGS = 4
         private const val MAX_SAMPLE = 3
         private const val MAX_EXTRA = 6
+        private const val MAX_BOARD = 400
     }
 }
 

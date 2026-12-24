@@ -105,10 +105,10 @@ test('another office time for one day: line the evening before, plan and alert o
   expect(d).toMatchObject({ on: true, leaveAt: 405 });
   expect(d.legs[0]!.dep).toBe(418);
   await until(page, '6:30', '2026-12-24');
-  await expect(hero(page).locator('.hero-time')).toHaveText('6:58');
+  await expect(hero(page)).toContainText('for the 6:58');
   await expect(page.locator('.dayline')).toHaveText('Today: reach office by 8:30, leave home 6:45');
   await until(page, '6:30', '2026-12-28');
-  await expect(hero(page).locator('.hero-time')).toHaveText('7:23');
+  await expect(hero(page)).toContainText('for the 7:23');
 });
 
 test('a Saturday in office works like a weekday, a day off can be started by hand', async ({ page }) => {

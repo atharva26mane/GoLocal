@@ -46,11 +46,11 @@ test('themes switch at once and are remembered', async ({ page }) => {
   expect(await theme(page)).toBe('light');
   await page.emulateMedia({ colorScheme: 'dark' }); // same as phone
   await expect.poll(() => theme(page)).toBe('dark');
-  expect(await bg(page)).toBe('rgb(12, 23, 22)');
+  expect(await bg(page)).toBe('rgb(7, 13, 43)');
   await btn(page, 'Settings').click();
   await btn(page, 'Light').click();
   expect(await theme(page)).toBe('light');
-  expect(await bg(page)).toBe('rgb(237, 243, 242)');
+  expect(await bg(page)).toBe('rgb(18, 56, 232)');
   await btn(page, 'Dark').click();
   await page.emulateMedia({ colorScheme: 'light' });
   await page.reload();
@@ -170,15 +170,15 @@ test('timetable: update now, no internet, and a new time from the phone', async 
   await btn(page, /^Changes to my trains/).click();
   await expect(page.locator('.srow')).toContainText('Now 7:41');
   await btn(page, 'Today').click();
-  await expect(page.locator('.step', { hasText: 'Train to Thane' })).toContainText('7:41');
+  await expect(page.locator('.step', { hasText: 'the Thane train' })).toContainText('7:41');
 });
 
 test('platforms: his trains on the right platform', async ({ page }) => {
   await open(page, '7:17');
-  await btn(page, 'Platform map').click();
+  await btn(page, 'Khandeshwar platform map').click();
   await expect(page.locator('.pf').first()).toContainText('Your 7:23');
   await expect(page.locator('.pf').nth(1)).toContainText('Direct train 7:23');
-  for (const [name, n] of [['Panvel', 3], ['Nerul', 4], ['Digha Gaon', 2], ['Thane', 3]] as const) {
+  for (const [name, n] of [['Panvel', 4], ['Nerul', 4], ['Digha Gaon', 2], ['Thane', 3]] as const) {
     await page.getByRole('button', { name, exact: true }).click();
     await expect(page.locator('.h2')).toHaveText(name);
     await expect(page.locator('.pf')).toHaveCount(n);
@@ -220,7 +220,7 @@ test('keyboard: sheet keeps the focus, Escape closes it', async ({ page }) => {
 test('damaged saved data never stops the app', async ({ page }) => {
   await open(page, '7:17', { storage: { session: { date: '2026-12-23', dir: 'office', option: { legs: [null] } }, trips: [null, { date: 5 }], timetable: { trips: 'x' }, settings: null, learn: null, sync: null } });
   await screen(page, 'plan');
-  await expect(hero(page).locator('.hero-time')).toHaveText('7:23');
+  await expect(hero(page).locator('h1')).toHaveText('Did you leave home?');
   await btn(page, 'Trips').click();
   await expect(page.locator('.offcard h1')).toHaveText('No trips yet');
   await btn(page, 'Settings').click();

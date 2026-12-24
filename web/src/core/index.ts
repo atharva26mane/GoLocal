@@ -13,8 +13,16 @@ export { morningOptions, usualPlan, bestMorning, sideTrain } from './options.ts'
 export { eveningOptions, seatTrainsHome, leaveByList } from './evening.ts';
 export { effectiveDelay } from './delays.ts';
 export { evaluate } from './evaluate.ts';
-export { stepsFor, phase, rideStops } from './steps.ts';
-export { startOffice, startHome, startAboard, chooseOption, missedCurrent, tick, choicesFor, ifMissed, setSeat, setSameTrain, recordFrom } from './session.ts';
+export { stepsFor, phase, rideStops, stageOf, isSure, hasSaid } from './steps.ts';
+export type { Stage } from './steps.ts';
+export { trackOf } from './track.ts';
+export type { Track } from './track.ts';
+export { asksBoard, boardDays, boardGuess, boardText, platformDays } from './board.ts';
+export type { BoardDay, BoardGuess, GoesTo } from './board.ts';
+export { crowdGrid, forecast, lessons, MIN_TRIPS } from './crowd.ts';
+export type { Forecast } from './crowd.ts';
+export { notesOf } from './notes.ts';
+export { startOffice, startHome, startAboard, say, chooseOption, missedCurrent, tick, choicesFor, ifMissed, setSeat, setSameTrain, recordFrom } from './session.ts';
 export { guessTrains, wayStations } from './aboard.ts';
 export type { Guess, Where } from './aboard.ts';
 export { parseLive, liveTargets, lateCandidates, nextPollMs } from './live.ts';

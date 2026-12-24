@@ -3,7 +3,7 @@
  * that no screen has to check it again: one bad row must never stop the app.
  */
 import {
-  defaultSettings, seedTimetable,
+  defaultSettings, notesOf, seedTimetable,
   type Contact, type DayMark, type Days, type Health, type PlaceCheck, type Reminder, type Settings, type Timetable, type TodayOverride, type TripRecord, type Wake,
 } from '../core/index.ts';
 import { load } from '../bridge.ts';
@@ -59,7 +59,8 @@ export function readToday(): TodayOverride | null {
 export function readTrips(): TripRecord[] {
   const x = read('trips');
   return Array.isArray(x) ? x.filter((t): t is TripRecord => isObj(t) && str(t.id) && isDate(t.date) && isDir(t.dir) && num(t.mainDep) && str(t.mainFrom) && num(t.reachedAt) && num(t.delayMin)
-    && Array.isArray(t.trains) && t.trains.length > 0 && all(t.trains, (l) => str(l.tripId) && num(l.dep) && str(l.from))) : [];
+    && Array.isArray(t.trains) && t.trains.length > 0 && all(t.trains, (l) => str(l.tripId) && num(l.dep) && str(l.from)))
+    .map((t) => { const { crowd: _1, seatAt: _2, stood: _3, out: _4, became: _5, pf: _6, ...rest } = t; return { ...rest, ...notesOf(t as unknown as Json) }; }) : [];
 }
 export function readLearn(): Learn {
   const x = read('learn'), out: Learn = {};

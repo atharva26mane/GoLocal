@@ -76,6 +76,10 @@ export async function settings(page: Page, group?: RegExp) {
 export const minute = (page: Page, n = 1) => page.clock.runFor(n * 60000);
 export const screen = (page: Page, name: string) => expect(page.locator('.screen')).toHaveAttribute('data-screen', name);
 export const hero = (page: Page) => page.locator('.hero');
+/** He says that he left home and that he is at the station. */
+export async function there(page: Page) { for (const n of [/^(Yes, I left|I left already)$/, 'I reached the station']) { const b = page.getByRole('button', { name: n }); if (await b.count()) await b.click(); } }
+/** At Panvel or Thane: the time of his own train in "Where does your train go now?" */
+export const own = (page: Page) => page.locator('.answer.hot b');
 export const stored = <T,>(page: Page, key: string) => page.evaluate((k) => JSON.parse(localStorage.getItem('gl:' + k) ?? 'null'), key) as Promise<T>;
 export const event = (page: Page, name: string, data: unknown = null) => page.evaluate(([n, d]) => window.__golocal!.event(n as 'back', d as string), [name, data ? JSON.stringify(data) : '']);
 /** Trains he asked the live site for. News are counted apart. */

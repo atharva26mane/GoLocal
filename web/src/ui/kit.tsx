@@ -28,15 +28,19 @@ export function PlatformBadge({ value }: { value: string }) {
   return <div className="badge"><span>Platform</span><b className={value.length > 2 ? 'small' : undefined}>{value}</b></div>;
 }
 
-export function Hero({ label, time, corner, title, sub, children }: { label: string; time: string; corner?: ReactNode; title: string; sub?: ReactNode; children?: ReactNode }) {
+/** The station board: what to do now. With a corner (platform, how late) the time stands under the title. */
+export function Hero({ label, time, when, corner, title, sub, children }: { label: string; time?: string; when?: ReactNode; corner?: ReactNode; title: string; sub?: ReactNode; children?: ReactNode }) {
   return (
     <section className="hero">
-      <div className="hero-top">
-        <div><div className="hero-label">{label}</div><div className="hero-time">{time}</div></div>
-        {corner}
+      <div className="hero-in">
+        <div className="hero-top">
+          <div><div className="hero-label">{label}</div><h1>{title}</h1></div>
+          {corner ?? (time && <div className="hero-time">{time}</div>)}
+        </div>
+        {corner && time && <div className="hero-when num"><span className="hero-time">{time}</span>{when && <span>{when}</span>}</div>}
+        {sub && <div className="hero-sub num">{sub}</div>}
+        {children}
       </div>
-      <div><h1>{title}</h1>{sub && <div className="hero-sub num">{sub}</div>}</div>
-      {children}
     </section>
   );
 }

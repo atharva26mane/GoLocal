@@ -1,5 +1,5 @@
 /** One trip, from leaving to arriving. Every function returns a new Session and never changes the old one. */
-import type { Leg, Option, Session, StationCode, TripRecord } from './types.ts';
+import type { Leg, Option, Session, StationCode, TripNotes, TripRecord } from './types.ts';
 import type { Ctx, Evaluation } from './params.ts';
 import { evaluate } from './evaluate.ts';
 import { daySettings, isOnDay } from './holidays.ts';
@@ -44,8 +44,13 @@ export function startHome(c: Ctx, here = false): Session { return here ? { ...bl
 
 /** He is in this train now. */
 export function startAboard(c: Ctx, option: Option, told: string | null): Session {
-  return chooseOption({ ...blank(c, option.dir), here: true, ...(told ? { told } : {}) }, option, c.now);
+  const l = option.legs[0]!, d = evaluate(option, c.live, c.tt, c.date, c.now, c.settings, c.days).legs[0]!.delay;
+  // A train that still stands at its first station: he sits in it already.
+  return chooseOption({ ...blank(c, option.dir), here: true, said: [`at:${l.from}`, ...(l.dep + d <= c.now || l.startsHere ? [`on:${l.tripId}`] : [])], ...(told ? { told } : {}) }, option, c.now);
 }
+
+/** One of his answers on the way. The same answer twice changes nothing. */
+export function say(s: Session, what: string): Session { return s.said?.includes(what) ? s : { ...s, said: [...(s.said ?? []), what] }; }
 
 /** He picked a way. Picking the plan he already has keeps it, even when the change looks too short. */
 export function chooseOption(s: Session, option: Option, now?: number): Session {
@@ -55,9 +60,11 @@ export function chooseOption(s: Session, option: Option, now?: number): Session 
   if (s.option?.id === option.id) { if (s.needChoice === 'late') next.keep = option.id; return next; }
   if (now != null) next.chosenAt = now;
   // Another long train: the seat answers belong to the old one.
-  if (s.option && lastLeg(s.option).tripId !== lastLeg(option).tripId) { next.seat = null; next.sameTrain = null; }
+  if (s.option && lastLeg(s.option).tripId !== lastLeg(option).tripId) forget(next);
   return next;
 }
+/** What he told about the long train belongs to that train only. */
+function forget(s: Session) { s.seat = null; s.sameTrain = null; delete s.crowd; delete s.seatAt; delete s.seatT; delete s.out; delete s.became; delete s.pf; }
 const lastLeg = (o: Option): Leg => o.legs[o.legs.length - 1]!;
 
 /** which leg he means with "Missed it" */
@@ -67,6 +74,8 @@ function missedIndex(s: Session, c: Ctx): number {
 }
 /** the first minute that counts after missing this train: he may tap before it has left */
 const after = (leg: { dep: number }, now: number) => (now > leg.dep ? now : leg.dep + 1);
+/** the same, but not before he has walked from the office */
+const earliest = (s: Session, c: Ctx, leg: Leg) => Math.max(after(leg, c.now), s.dir === 'home' && leg.from === 'DIGH' && !atDigha(s, c) ? s.startedAt + c.settings.digToOfficeMin + 3 : 0);
 
 /** The new way when it needs no question: same seat routine as before (rule 4), or the only trains there are. */
 function autoWay(s: Session, old: Option, from: StationCode, at: number, c: Ctx): Option | null {
@@ -88,13 +97,14 @@ export function missedCurrent(s: Session, ctx: Ctx): Session {
     missed: [...new Set([...s.missed, leg.tripId])],
     missedLegs: [...(s.missedLegs ?? []), { tripId: leg.tripId, dep: leg.dep, from: leg.from }],
   };
+  forget(next);
   delete next.keep;
-  const o = autoWay(next, s.option, leg.from, after(leg, c.now), c);
+  const o = autoWay(next, s.option, leg.from, earliest(s, c, leg), c);
   return o ? chooseOption(next, o, c.now) : { ...next, option: null, needChoice: 'missed', from: leg.from };
 }
 
 /** False while he still walks from the office: then eveningOptions counts from the time he left. */
-const atDigha = (s: Session, c: Ctx) => !!s.here || c.now > s.startedAt + c.settings.digToOfficeMin + 3;
+const atDigha = (s: Session, c: Ctx) => !!s.here || !!s.said?.includes('at:DIGH') || c.now > s.startedAt + c.settings.digToOfficeMin + 3;
 
 /** What to list on the choose screen, best first. Knows at which station he is and what he missed. */
 export function choicesFor(s: Session, ctx: Ctx): Option[] {
@@ -140,7 +150,7 @@ export function ifMissed(s: Session, ctx: Ctx): Option[] {
     return waysFrom(x, leg.from, at, c).filter((o) => !kinds.has(o.kind) && kinds.add(o.kind))
       .sort((a, b) => late(a) - late(b) || a.legs[0]!.dep - b.legs[0]!.dep);
   };
-  const at = after(leg, c.now), auto = autoWay(gone, s.option, leg.from, at, c);
+  const at = earliest(s, c, leg), auto = autoWay(gone, s.option, leg.from, at, c);
   if (!auto) return next(gone, at).slice(0, 2).sort((a, b) => a.legs[0]!.dep - b.legs[0]!.dep);
   // This one becomes the plan by itself. After it: what is left when he misses that too.
   const first = auto.legs[0]!;
@@ -218,10 +228,17 @@ export function setSameTrain(s: Session, sameTrain: Session['sameTrain']): Sessi
 export function recordFrom(s: Session, evaluation: Evaluation): TripRecord {
   const o = s.option, main = o ? lastLeg(o) : null, e = evaluation.legs[evaluation.legs.length - 1];
   const delay = e && e.source !== 'none' ? e.delay : (main && s.delays?.[main.tripId]) ?? 0;
+  const notes: TripNotes = {};
+  if (s.crowd?.length) notes.crowd = s.crowd;
+  if (main && s.seat === 'seat' && s.seatAt) { notes.seatAt = s.seatAt; notes.stood = s.seatAt === main.from ? 0 : Math.max(0, Math.min((s.seatT ?? main.dep) - main.dep - delay, main.arr - main.dep)); }
+  if (main && s.seat === 'standing') notes.stood = main.arr - main.dep;
+  if (s.out) notes.out = s.out;
+  if (s.became) notes.became = s.became;
+  if (s.pf) notes.pf = s.pf;
   return {
     id: `${s.date}-${s.dir}`, date: s.date, dir: s.dir, kind: o?.kind ?? 'direct',
     trains: (o?.legs ?? []).map((l) => ({ tripId: l.tripId, dep: l.dep, from: l.from })),
     mainDep: main?.dep ?? 0, mainFrom: main?.from ?? '',
-    reachedAt: o ? o.reachPlace + delay : evaluation.reachPlace, delayMin: delay, seat: s.seat, sameTrain: s.sameTrain,
+    reachedAt: o ? o.reachPlace + delay : evaluation.reachPlace, delayMin: delay, seat: s.seat, sameTrain: s.sameTrain, ...notes,
   };
 }

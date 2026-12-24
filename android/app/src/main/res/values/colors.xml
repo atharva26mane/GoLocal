@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The same colours as LIGHT in docs/screens/gen.py -->
+<!-- The same colours as in web/src/styles/app.css -->
 <resources>
-    <color name="brand">#0B5F5C</color>
-    <color name="paper">#EDF3F2</color>
-    <color name="accent">#0B5F5C</color>
+    <color name="brand">#1238E8</color>
+    <color name="paper">#1238E8</color>
+    <color name="accent">#1238E8</color>
     <!-- Launcher icon: the paper colour of the logo -->
     <color name="icon_background">#E9F3EB</color>
 
-    <color name="widget_on">#0B5F5C</color>
+    <color name="widget_on">#1238E8</color>
     <color name="widget_on_title">#FFFFFF</color>
-    <color name="widget_on_sub">#CFE7E4</color>
+    <color name="widget_on_sub">#D5DDFF</color>
     <color name="widget_on_track">#FFFFFF</color>
-    <color name="widget_on_thumb">#0B5F5C</color>
+    <color name="widget_on_thumb">#1238E8</color>
 
     <color name="widget_off">#FFFFFF</color>
-    <color name="widget_off_title">#10201F</color>
-    <color name="widget_off_sub">#4D5F5D</color>
-    <color name="widget_off_track">#8FA19F</color>
+    <color name="widget_off_title">#0B1A5C</color>
+    <color name="widget_off_sub">#43518C</color>
+    <color name="widget_off_track">#8492C4</color>
     <color name="widget_off_thumb">#FFFFFF</color>
 </resources>

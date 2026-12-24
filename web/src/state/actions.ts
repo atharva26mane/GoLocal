@@ -1,11 +1,11 @@
 /** What his taps do. Planning is always asked from core. */
 import {
-  bestMorning, chooseOption, eveningOptions, fmt, holidayOn, isOnDay, makeBackup, missedCurrent, morningOptions, readBackup, setSameTrain, setSeat, startAboard, startHome, startOffice, stationName,
-  type Backup, type Contact, type DayMark, type Days, type Dir, type Guess, type LeaveBy, type Leg, type Option, type SameTrainAnswer, type SeatAnswer, type Settings, type Where,
+  bestMorning, chooseOption, recordFrom, say as sayTo, eveningOptions, fmt, holidayOn, isOnDay, makeBackup, missedCurrent, morningOptions, readBackup, setSameTrain, setSeat, startAboard, startHome, startOffice, stationName,
+  type Backup, type Contact, type CrowdLevel, type DayMark, type GoesTo, type OutAnswer, type TripRecord, type Days, type Dir, type Guess, type LeaveBy, type Leg, type Option, type SameTrainAnswer, type SeatAnswer, type Settings, type Where,
 } from '../core/index.ts';
 import { native, save } from '../bridge.ts';
 import { readSettings } from './saved.ts';
-import { addDays, clockMs, commit, ctxOf, dayIsOn, getState, isOn, stillThere, tripOf, type Page, type Session, type SheetName, type State, type Tab, type Update, type UpdateInfo } from './store.ts';
+import { addDays, clockMs, commit, ctxOf, dayIsOn, getState, isOn, stationNow, stillThere, tripOf, type Page, type Session, type SheetName, type State, type Tab, type Update, type UpdateInfo } from './store.ts';
 
 const buzz = () => { if (getState().settings.vibrate) native().vibrate(10); };
 
@@ -109,7 +109,7 @@ export function leftHome() {
   if (!s.session) return;
   buzz();
   if (!s.test) native().leftHome();
-  commit({ session: { ...s.session, leftHome: true } });
+  change({ ...sayTo(s.session, 'left'), leftHome: true }, 'You left home');
 }
 
 /** He takes one of the listed trains. */
@@ -146,20 +146,62 @@ export function answerSeat(seat: SeatAnswer) {
   const s = getState();
   if (!s.session) return;
   buzz();
-  const session = setSeat(s.session, seat) as Session;
-  // After the trip is saved the answer goes into the saved trip too.
-  const trips = s.session.done
-    ? s.trips.map((r) => (r.date === s.session!.date && r.dir === s.session!.dir && r.mainDep === s.session!.option?.legs.at(-1)?.dep ? { ...r, seat } : r))
-    : s.trips;
-  commit({ session, trips });
+  const { seatAt: _a, seatT: _t, ...rest } = setSeat(s.session, seat) as Session, from = s.session.option?.legs.at(-1);
+  told({ ...rest, ...(seat === 'seat' && from ? { seatAt: from.from, seatT: from.dep } : {}) });
 }
-export function answerSameTrain(a: NonNullable<SameTrainAnswer>, station: string) {
+/** Saves an answer about the trip. After the trip is over it goes into the saved trip too. */
+function told(session: Session, text?: string) {
+  const s = getState();
+  let trips = s.trips;
+  if (session.done && session.option) {
+    const t = tripOf({ ...s, session }), mine = (r: TripRecord) => r.date === session.date && r.dir === session.dir && r.mainDep === session.option!.legs.at(-1)!.dep;
+    if (t) trips = trips.map((r) => { if (!mine(r)) return r; const n = recordFrom(session, t.ev); return { ...n, id: r.id, reachedAt: r.reachedAt, delayMin: r.delayMin }; });
+  }
+  commit({ session, trips, sheet: null, ...(text ? { snack: snack(text, s) } : {}) });
+}
+/** One of his answers on the way: "I got on", "I reached the station". */
+export function tell(what: string, text: string) { const s = getState(); if (!s.session) return; buzz(); if (what.startsWith('at:') && s.session.dir === 'office' && !s.test) native().leftHome(); change({ ...sayTo(s.session, what), ...(what.startsWith('at:') ? { leftHome: true } : {}) }, text); }
+/** He stood until now. */
+export function gotSeatNow() {
+  const s = getState(), t = tripOf(s);
+  if (!s.session || !t) return;
+  buzz();
+  const at = stationNow(s, t);
+  told({ ...s.session, seat: 'seat', seatAt: at, seatT: s.now }, `Seat at ${stationName(at)}`);
+}
+/** One tap per station counts, the last one. */
+export function tellCrowd(level: CrowdLevel) {
+  const s = getState(), t = tripOf(s);
+  if (!s.session || !t) return;
+  buzz();
+  const at = stationNow(s, t);
+  told({ ...s.session, crowd: [...(s.session.crowd ?? []).filter((c) => c.at !== at), { at, t: s.now, level }] });
+}
+export function tellOut(out: OutAnswer) { const s = getState(); if (!s.session) return; buzz(); told({ ...s.session, out }); }
+export function tellPlatform(pf: string) { const s = getState(); if (!s.session) return; buzz(); const { pf: old, ...rest } = s.session; told(old === pf ? rest : { ...rest, pf }); }
+/** What the board shows for the train he came with. Null: somewhere else. */
+export function boardSays(g: GoesTo | null, station: string) {
+  const s = getState();
+  if (!s.session) return;
+  const { became: _b, ...rest } = s.session;
+  commit({ session: { ...rest, ...(g ? { became: { to: g.to, dep: g.dep } } : {}) } });
+  answerSameTrain(g?.mine ? 'same' : 'changed', station, s);
+}
+/** He sat in the right train, and then the board changed. */
+export function boardChanged(station: string) {
+  const s = getState(), old = s.learn[station];
+  if (!s.session) return;
+  buzz();
+  const { became: _b, ...rest } = s.session;
+  commit({ session: { ...rest, sameTrain: null }, snack: snack('Read the board again', s), ...(old?.same ? { learn: { ...s.learn, [station]: { ...old, same: old.same - 1 } } } : {}) });
+}
+export function answerSameTrain(a: NonNullable<SameTrainAnswer>, station: string, before?: State) {
   const s = getState();
   if (!s.session) return;
   buzz();
   const old = s.learn[station] ?? { same: 0, changed: 0 };
   const learn = { ...s.learn, [station]: { same: old.same + (a === 'same' ? 1 : 0), changed: old.changed + (a === 'changed' ? 1 : 0) } };
-  commit({ session: setSameTrain(s.session, a) as Session, learn, snack: snack(a === 'same' ? `${stationName(station)}: same train` : `${stationName(station)}: changed train`, s) });
+  commit({ session: setSameTrain(s.session, a) as Session, learn, snack: snack(a === 'same' ? `${stationName(station)}: same train` : `${stationName(station)}: changed train`, before ?? s) });
 }
 export function leaveNow() { buzz(); commit({ session: startHome(ctxOf()), snack: null, remind: null }); }
 /** "I'm in a train": he names a station, the app names the trains it can be. */

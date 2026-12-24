@@ -1,3 +1,4 @@
+import { say, stageOf } from './index.ts';
 import { describe, expect, it } from 'vitest';
 import {
   choicesFor, chooseOption, eveningOptions, ifMissed, lateCandidates, seedTimetable, stationName, mapsUrl, missedCurrent, recordFrom, setSameTrain, setSeat, sideTrain, startHome, startOffice, tick, trainsRunningNow, usualPlan, watchPlanFor,
@@ -10,11 +11,22 @@ const late = (hm: string, ...l: [string, number][]) => c(hm, liveMap(...l.map(([
 const usual = () => startOffice(c('6:50'));
 
 describe('morning steps', () => {
-  it('the main screen at 7:17', () => {
-    expect(lines(usual(), c('7:17'))).toEqual([
-      'done | 7:10 | Left home', 'now | 7:23 | Train to Panvel', 'next | 7:28 | Reach Panvel | 15 min to change calmly',
-      'next | 7:43 | Train to Thane | Starts here, seat chance', 'next | 8:31 | Get down at Digha Gaon', 'next | 8:41 | Office | 19 min early',
-    ]);
+  const REST = ['next | 7:28 | Reach Panvel | 15 min to change calmly', 'next | 7:43 | Get on the Thane train | Starts here, seat chance', 'next | 8:31 | Get down at Digha Gaon', 'next | 8:41 | Office | 19 min early'];
+  const left = (s = usual()) => say(s, 'left'), there = (s = usual()) => say(left(s), 'at:KLMG');
+  it('the main screen at 7:17, by what he said', () => {
+    expect(lines(usual(), c('7:17'))).toEqual(['now | 7:10 | Leave home', 'next | 7:15 | Reach Khandeshwar station | 5 min walk', 'next | 7:23 | Get on the Panvel train', ...REST]);
+    expect(lines(left(), c('7:17')).slice(0, 3)).toEqual(['done | 7:10 | Left home', 'now | 7:15 | Reach Khandeshwar station | 5 min walk', 'next | 7:23 | Get on the Panvel train']);
+    expect(lines(there(), c('7:17'))).toEqual(['done | 7:10 | Left home', 'done | 7:15 | Reached Khandeshwar station | 5 min walk', 'now | 7:23 | Get on the Panvel train', ...REST]);
+  });
+  it('his word counts when it is further than the clock, and never takes him back', () => {
+    const p = (s: ReturnType<typeof usual>, hm: string) => { const k = c(hm); return stageOf(s, phaseOf(s, k), settings); };
+    expect([p(usual(), '7:05'), p(left(), '7:05'), p(there(), '7:05'), p(say(there(), 'on:98029'), '7:20'), p(say(usual(), 'off:98029'), '7:26')]).toEqual(['home', 'walk', 'station', 'ride1', 'where']);
+    expect(['7:23', '7:24', '7:28', '7:44', '8:31', '8:41'].map((hm) => p(usual(), hm))).toEqual(['home', 'ride1', 'where', 'ride2', 'last', 'done']);
+    const at28 = { ...usual(), sameTrain: 'same' as const };
+    expect([p(at28, '7:30'), p({ ...at28, sameTrain: 'changed' }, '7:30'), p(say(at28, 'on:99018'), '7:40'), p(say(at28, 'off:99018'), '8:29'), p(say(at28, 'there'), '8:35')]).toEqual(['stay', 'change', 'ride2', 'last', 'done']);
+    expect(p(say(usual(), 'on:98029'), '7:50')).toBe('ride2');
+    expect(say(left(), 'left').said).toEqual(['left']);
+    expect(missedCurrent(say(there(), 'on:98029'), c('7:22')).option?.legs[0]!.tripId).toBe('98031');
   });
   it('phases by the minute', () => {
     const s = usual();
@@ -22,24 +34,24 @@ describe('morning steps', () => {
     expect(['7:05', '7:10', '7:11', '7:23', '7:24', '7:27', '7:28', '7:43', '7:44', '8:30', '8:31', '8:40', '8:41'].map(p)).toEqual(
       ['before', 'before', 'board1', 'board1', 'ride1', 'ride1', 'change', 'change', 'ride2', 'ride2', 'walk', 'walk', 'done']);
     expect(lines(s, c('7:09'))[0]).toBe('now | 7:10 | Leave home');
-    expect(lines(s, c('7:30'))[2]).toBe('done | 7:28 | Reached Panvel | 15 min to change calmly');
+    expect(lines(s, c('7:30'))[3]).toBe('done | 7:28 | Reached Panvel | 15 min to change calmly');
   });
   it('with delays', () => {
     const k = late('7:20', ['98029', 8], ['99018', 4]);
-    expect(lines(usual(), k)).toEqual([
-      'done | 7:10 | Left home', 'now | 7:31 | Train to Panvel | 8 min late', 'next | 7:36 | Reach Panvel | 11 min to change calmly',
-      'next | 7:47 | Train to Thane | Starts here, seat chance | 4 min late', 'next | 8:35 | Get down at Digha Gaon', 'next | 8:45 | Office | 15 min early',
+    expect(lines(there(), k)).toEqual([
+      'done | 7:10 | Left home', 'done | 7:15 | Reached Khandeshwar station | 5 min walk', 'now | 7:31 | Get on the Panvel train | 8 min late', 'next | 7:36 | Reach Panvel | 11 min to change calmly',
+      'next | 7:47 | Get on the Thane train | Starts here, seat chance | 4 min late', 'next | 8:35 | Get down at Digha Gaon', 'next | 8:45 | Office | 15 min early',
     ]);
   });
   it('direct train: no change steps', () => {
     const plan = usual().option, side = sideTrain({ tt: HAND, date: THU, plan, settings })!;
     const s = chooseOption(usual(), side, at('7:20'));
-    expect(lines(s, c('7:21'))).toEqual([
-      'done | 7:10 | Left home', 'now | 7:23 | Train to Thane | May have to stand', 'next | 8:07 | Get down at Digha Gaon', 'next | 8:17 | Office | 43 min early']);
+    expect(lines(there(s), c('7:21'))).toEqual([
+      'done | 7:10 | Left home', 'done | 7:15 | Reached Khandeshwar station | 5 min walk', 'now | 7:23 | Get on the Thane train | May have to stand', 'next | 8:07 | Get down at Digha Gaon', 'next | 8:17 | Office | 43 min early']);
     expect(['7:23', '7:24', '8:07', '8:17'].map((t) => phaseOf(s, c(t)))).toEqual(['board1', 'ride2', 'walk', 'done']);
   });
   it('never shows a change under 5 minutes', () => {
-    expect(lines(usual(), late('7:20', ['98029', 15]))[2]).toBe('next | 7:43 | Reach Panvel | You would miss the 7:43');
+    expect(lines(usual(), late('7:20', ['98029', 15]))[3]).toBe('next | 7:43 | Reach Panvel | You would miss the 7:43');
   });
 });
 
@@ -65,7 +77,7 @@ describe('starting the morning', () => {
     expect(phaseOf(early, c('6:30', undefined, { date: SAT }))).toBe('before');
     const late = startOffice(c('7:19', undefined, { date: SAT }));
     expect(show(late.option)).toBe(PLAN_732);
-    expect(lines(late, c('7:20', undefined, { date: SAT }))[0]).toBe('done | 7:19 | Left home');
+    expect(lines(late, c('7:20', undefined, { date: SAT }))[0]).toBe('now | 7:19 | Leave home');
   });
   it('no trains at all: asks, with an empty list', () => {
     const none = { ...HAND, trips: [] }, s = startOffice(c('7:00', undefined, { tt: none }));
@@ -81,8 +93,8 @@ describe('missed it', () => {
     expect(show(s.option)).toBe(PLAN_732);
     expect(s).toMatchObject({ needChoice: null, missed: ['98029'] });
     expect(lines(s, c('7:25'))).toEqual([
-      'done | 7:23 | Missed', 'now | 7:32 | Train to Panvel', 'next | 7:37 | Reach Panvel | 6 min to change',
-      'next | 7:43 | Train to Thane | Starts here, seat chance', 'next | 8:31 | Get down at Digha Gaon', 'next | 8:41 | Office | 19 min early']);
+      'done | 7:23 | Missed', 'now | 7:32 | Get on the Panvel train', 'next | 7:37 | Reach Panvel | 6 min to change',
+      'next | 7:43 | Get on the Thane train | Starts here, seat chance', 'next | 8:31 | Get down at Digha Gaon', 'next | 8:41 | Office | 19 min early']);
   });
   it('tapped before the train has left', () => { expect(show(missedCurrent(usual(), c('7:20')).option)).toBe(PLAN_732); });
   it('both missed: asks, direct first', () => {
@@ -94,7 +106,7 @@ describe('missed it', () => {
     const t = chooseOption(s, list[1]!, at('7:34'));
     expect(t).toMatchObject({ needChoice: null, done: false });
     expect(t.from).toBeUndefined();
-    expect(lines(t, c('7:34')).slice(0, 3)).toEqual(['done | 7:32 | Missed', 'now | 7:36 | Train to Nerul', 'next | 7:53 | Reach Nerul | 8 min to change']);
+    expect(lines(t, c('7:34')).slice(0, 3)).toEqual(['done | 7:32 | Missed', 'now | 7:36 | Get on the Nerul train', 'next | 7:53 | Reach Nerul | 8 min to change']);
   });
   it('7:43 missed at Panvel', () => {
     const s = missedCurrent(usual(), c('7:44'));
@@ -237,8 +249,8 @@ describe('way home', () => {
     expect(choicesFor(start(), c('18:00')).slice(0, 2).map((o) => o.kind)).toEqual(['seat', 'direct']);
     expect(choicesFor(start(), c('18:00'))[0]).toEqual(eveningOptions({ tt: HAND, date: THU, leftAt: at('18:00'), settings }).seat);
     expect(lines(seat(), c('18:11'))).toEqual([
-      'done | 6:00 | Left office', 'now | 6:19 | Train to Thane', 'next | 6:25 | Reach Thane | 9 min to change',
-      'next | 6:34 | Train to Panvel | Starts here, seat chance', 'next | 7:21 | Get down at Khandeshwar', 'next | 7:26 | Home']);
+      'done | 6:00 | Left office', 'now | 6:10 | Reach Digha Gaon station | 10 min walk', 'next | 6:19 | Get on the Thane train', 'next | 6:25 | Reach Thane | 9 min to change',
+      'next | 6:34 | Get on the Panvel train | Starts here, seat chance', 'next | 7:21 | Get down at Khandeshwar', 'next | 7:26 | Home']);
   });
   it('missed the 6:19: the 6:24 makes the same train', () => {
     const s = missedCurrent(seat(), c('18:20'));
@@ -380,7 +392,7 @@ describe('a way home with a change on the way', () => {
   it('is a plan like every other one', () => {
     expect(tick(s, { ...c('16:12') }).needChoice).toBeNull();
     const l = stepsOf(s, c('16:12')).map((x) => x.title);
-    expect(l).toEqual(['Left office', `Train to ${stationName(a.terminus!)}`, `Reach ${stationName(a.to)}`, 'Train to Panvel', 'Get down at Khandeshwar', 'Home']);
+    expect(l).toEqual(['Left office', 'Reach Digha Gaon station', `Get on the ${stationName(a.terminus!)} train`, `Reach ${stationName(a.to)}`, 'Get on the Panvel train', 'Get down at Khandeshwar', 'Home']);
   });
   it('missed the second train: the next one from there, without a question', () => {
     const now = { ...c('16:10'), now: b.dep + 1 }, n = missedCurrent(s, { ...now, now: b.dep });

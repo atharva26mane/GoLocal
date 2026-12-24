@@ -9,6 +9,7 @@ import com.badshah.golocal.logic.Ask
 import com.badshah.golocal.logic.Fix
 import com.badshah.golocal.logic.Health
 import com.badshah.golocal.logic.HttpReply
+import com.badshah.golocal.logic.Json
 import com.badshah.golocal.logic.LineInfo
 import com.badshah.golocal.logic.LiveReport
 import com.badshah.golocal.logic.Places
@@ -138,6 +139,8 @@ internal class AlertRunner(
 
     /** The button "Left home", in the alert and in the app. */
     fun leftHome() {
+        // The web part reads it the next time: he is on his way.
+        store.set(LEFT, Json.write(now().toLocalDate().toString()))
         change { engine, now, s -> Unit to engine.answered(now, s) }
         Notifier.cancel(context, Notifier.ID_LEAVE)
         schedule()
@@ -188,6 +191,7 @@ internal class AlertRunner(
     }
 
     private companion object {
+        const val LEFT = "left"
         val LOCK = Any()
     }
 }

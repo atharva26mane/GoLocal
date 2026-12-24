@@ -102,7 +102,7 @@ export function Reached({ trip }: { trip: Trip }) {
   const seat = trip.session.seat;
   return (
     <>
-      <Hero label={home ? 'Home' : 'Office'} time={fmt(r.reachedAt)} corner={<div className={`pill${late ? '' : ' ok'}`}>{text}</div>}
+      <Hero label={home ? 'Home' : 'Office'} time={fmt(r.reachedAt)}         corner={<div className={`pill${late ? '' : ' ok'}`}>{text}</div>}
         title={home ? 'You are home' : 'You reached office'}
         sub={`${fmt(r.mainDep)} from ${stationName(r.mainFrom)}${seat ? `, ${seat === 'seat' ? 'seat' : 'standing'}` : ''}`}>
         {seat === null && <SeatRow seat={null} />}

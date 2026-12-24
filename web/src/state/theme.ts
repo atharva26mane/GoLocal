@@ -9,7 +9,7 @@ function apply(pref: ThemePref) {
   if (name === shown) return;
   shown = name;
   document.documentElement.dataset.theme = name;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0c1716' : '#edf3f2');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#070d2b' : '#1238e8');
   native().systemBars(dark);
 }
 export function startTheme() {

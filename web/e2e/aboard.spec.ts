@@ -54,7 +54,7 @@ test('a train that ends early, and the wrong train', async ({ page }) => {
   await expect(row).toContainText('Change at');
   await row.click();
   await screen(page, 'plan');
-  await expect(hero(page)).toContainText('Vashi train, get down at');
+  await expect(hero(page)).toContainText('You are on the Vashi train');
   await btn(page, 'Not on this train?').click();
   await btn(page, 'In another train').click();
   await screen(page, 'aboard');

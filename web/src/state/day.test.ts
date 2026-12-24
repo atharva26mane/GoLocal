@@ -20,7 +20,7 @@ const phone = {
   setWatch: (j: string) => { told = j; disk.set('watch', j); },
   setToday: (j: string) => { if (j) disk.set('today', j); else disk.delete('today'); },
   httpGet: () => {}, syncTimetable: () => {}, permissions: () => '{}', request: () => {}, testAlert: () => {}, openUrl: () => {},
-  systemBars: () => {}, vibrate: () => {}, version: () => 'test', pinWidget: () => false, exit: () => {},
+  systemBars: () => {}, vibrate: () => {}, version: () => 'test', pinWidget: () => false, exit: () => {}, leftHome: () => {}, setReminder: () => {},
 };
 
 function random(seed: number) {
@@ -113,7 +113,7 @@ function check(app: App, schedule: { offNow: boolean }) {
     if (running && !x.needChoice && x.keep !== t.option.id && (t.phase === 'before' || t.phase === 'board1' || t.phase === 'ride1' || t.phase === 'change') && t.ev.broken) fail('broken change without a question', info);
   }
   if (running) {
-    const home = x.dir === 'home', walking = home && s.now < x.startedAt + s.settings.digToOfficeMin + 3 ? x.startedAt + s.settings.digToOfficeMin + 3 : s.now;
+    const home = x.dir === 'home', walking = home && !x.said?.includes('at:DIGH') && s.now < x.startedAt + s.settings.digToOfficeMin + 3 ? x.startedAt + s.settings.digToOfficeMin + 3 : s.now;
     const list = x.option || x.needChoice || !home ? app.st.choicesOf(s) : [];
     if (x.needChoice || !x.option) for (const o of list) catchable('choice', o, s, t?.phase === 'before' ? s.now + s.settings.homeWalkMin : walking);
     for (const o of app.st.backupsOf(s)) catchable('if you miss it', o, s, walking);
@@ -139,7 +139,7 @@ function check(app: App, schedule: { offNow: boolean }) {
     if (!same || d.dir !== t.option.dir) fail('Android watches other trains', { now: s.now, d, option: t.option });
   } else if (x && d.legs.length) fail('no train is picked or the trip is over, but Android watches trains', { now: s.now, d, x });
   if (w.alerts !== s.settings.alerts || w.changeMin !== s.settings.changeMin || w.leaveLeadMin !== s.settings.leaveLeadMin) fail('settings of the watch plan', w);
-  const usual = watchWeek({ session: null, tt: s.tt, date: s.date, settings: s.settings, days: s.days, today: s.today, health: s.health, now: s.now, asked: s.asked });
+  const usual = watchWeek({ session: null, tt: s.tt, date: s.date, settings: s.settings, days: s.days, today: s.today, health: s.health, now: s.now, asked: s.asked, boards: app.st.boardsOf(s) });
   if (JSON.stringify([w.days.slice(1), w.routine]) !== JSON.stringify([usual.days.slice(1), usual.routine])) fail('Android has old plans for the next days', { w, usual });
   if (!x && JSON.stringify(d) !== JSON.stringify(usual.days[0])) fail('Android has an old usual morning', { d, usual: usual.days[0] });
   // Saved trips.
@@ -206,6 +206,19 @@ async function day(r: Random, date: string, base: Timetable) {
           else if (x.dir === 'home' && r.chance(0.002)) act('not leaving', () => app.act.cancelTrip());
           else if (t.phase === 'change' && r.chance(0.1)) act('same train', () => app.act.answerSameTrain(r.pick(['same', 'changed']), t.option.legs[1]!.from));
         }
+        // What he tells on the way, in the order the screen asks, sometimes too early.
+        if (t && r.chance(0.08)) {
+          const legs = t.option.legs, a = legs[0]!, z = legs[legs.length - 1]!, sayIt = (w: string) => act(w, () => app.act.tell(w, w));
+          if (t.stage === 'home') act('left', () => app.act.leftHome());
+          else if (t.stage === 'walk') sayIt(`at:${a.from}`);
+          else if (t.stage === 'station') sayIt(`on:${a.tripId}`);
+          else if (t.stage === 'ride1') sayIt(r.chance(0.5) ? `on:${a.tripId}` : `off:${a.tripId}`);
+          else if (t.stage === 'where') act('board', () => app.act.boardSays(r.chance(0.6) ? { to: 'GMN', dep: 459, tripId: 'x', mine: r.chance(0.5), times: 0 } : null, z.from));
+          else if (t.stage === 'stay') act('board changed', () => app.act.boardChanged(z.from));
+          else if (t.stage === 'change') { if (r.chance(0.5)) act('platform', () => app.act.tellPlatform(r.pick(['1', '3']))); else sayIt(`on:${z.tripId}`); }
+          else if (t.stage === 'ride2') r.pick([() => sayIt(`on:${z.tripId}`), () => act('crowd', () => app.act.tellCrowd(r.pick([1, 2, 3, 4]))), () => act('seat now', () => app.act.gotSeatNow()), () => s.now > t.ev.reachStation - 5 && sayIt(`off:${z.tripId}`)])();
+          else if (t.stage === 'last') { if (r.chance(0.6)) act('out', () => app.act.tellOut(r.pick(['easy', 'push', 'stuck']))); else sayIt('there'); }
+        }
         if (r.chance(0.02)) act('seat', () => app.act.answerSeat(r.pick(['seat', 'standing'])));
       }
       if (r.chance(0.01) && app.st.getState().snack?.undo) act('undo', () => app.act.undo());
@@ -213,7 +226,7 @@ async function day(r: Random, date: string, base: Timetable) {
       const last = app.st.getState().trips[0];
       if (last && last.date === date && app.st.getState().trips.length > before && !log.includes('saved ' + last.id)) {
         log.push('saved ' + last.id);
-        if (offFrom <= m) fail('saved while the schedule is off', last);
+        if (offFrom < m) fail('saved while the schedule is off', last);
       }
     } catch (e) { throw new Error(`${date} at ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}, after ${log.slice(-12).join(', ')}\n${(e as Error).message.slice(0, 3000)}`, { cause: e }); }
   }

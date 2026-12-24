@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import type { Session, Timetable, Trip, TripRecord, WatchWeek } from '../src/core/index.ts';
-import { event, expect, hero, liveAsked, log, minute, nothingCut, open, screen, settings, stored, test, until } from './helpers.ts';
+import { event, expect, hero, liveAsked, log, minute, nothingCut, open, own, screen, settings, stored, test, there, until } from './helpers.ts';
 
 const btn = (p: Page, n: string | RegExp) => p.getByRole('button', { name: n }).first();
 const big = (p: Page) => hero(p).locator('.hero-time');
@@ -26,6 +26,8 @@ const TRIP = (i: number): TripRecord => {
 
 test('a double tap presses only what he saw', async ({ page }) => {
   await open(page, '7:20', { fast: true });
+  await there(page);
+  await page.waitForTimeout(500);
   const twice = async (n: string | RegExp) => {
     const b = (await btn(page, n).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
     await page.touchscreen.tap(x, y); await page.waitForTimeout(80); await page.touchscreen.tap(x + 2, y + 1);
@@ -37,7 +39,7 @@ test('a double tap presses only what he saw', async ({ page }) => {
   expect((await stored<Session>(page, 'session')).missed).toHaveLength(1);
   await btn(page, 'Undo').click();
   await until(page, '7:30');
-  await twice('Same train');
+  await twice(/^Thane/);
   await screen(page, 'plan');
   await expect(hero(page).locator('h1')).toHaveText('Stay in your seat');
   await until(page, '11:30');
@@ -66,12 +68,12 @@ test('Undo after the minute has changed', async ({ page }) => {
   await page.clock.runFor(4000);
   await btn(page, 'Undo').click();
   await screen(page, 'train'); // it left in the meantime and he sits in it
-  await expect(big(page)).toHaveText('8:31');
+  await expect(hero(page).locator('h1')).toHaveText('Are you on the Thane train?');
 });
 
 test('schedule off and on in the middle of a trip', async ({ page }) => {
   await open(page, '7:30');
-  await btn(page, 'I changed').click();
+  await btn(page, /^Somewhere else/).click();
   await page.getByRole('switch').click();
   await screen(page, 'off');
   await until(page, '7:50');
@@ -89,10 +91,10 @@ test('schedule off and on in the middle of a trip', async ({ page }) => {
 test('a new timetable on the way: the 7:43 leaves at 7:40, then it is gone', async ({ page }) => {
   await open(page, '7:25');
   await newTimetable(page, '99018', (t) => ({ ...t, stops: t.stops.map(([s, m, ...rest]) => [s, m - 3, ...rest] as Trip['stops'][0]) }));
-  await expect(page.locator('.step', { hasText: 'Train to Thane' })).toContainText('7:40');
+  await expect(page.locator('.step', { hasText: 'the Thane train' })).toContainText('7:40');
   await expect(page.locator('.step.end')).toContainText('8:38');
   await until(page, '7:30');
-  await expect(big(page)).toHaveText('7:40');
+  await expect(own(page)).toHaveText('7:40');
   await expect.poll(async () => (await stored<WatchWeek>(page, 'watch')).days[0]!.legs.map((l) => l.dep)).toEqual([443, 460]);
   const tt = seed();
   await page.evaluate((t) => { localStorage.setItem('gl:timetable', t); window.__golocal!.event('timetable', '{"ok":true,"updated":true}'); }, JSON.stringify({ ...tt, trips: tt.trips.filter((t) => t.id !== '99018'), fetchedAt: '2026-12-23T02:00:00.000Z' }));
@@ -106,6 +108,7 @@ test('the 7:43 vanishes while he sits in it: nothing jumps', async ({ page }) =>
   await open(page, '7:55');
   await newTimetable(page, '99018', () => null);
   await screen(page, 'train');
+  await btn(page, 'I got on').click();
   await expect(big(page)).toHaveText('8:31');
   await until(page, '8:42');
   await screen(page, 'reached');
@@ -161,9 +164,9 @@ for (const [key, values] of Object.entries(BROKEN)) test(`broken "${key}" on the
     await page.evaluate(([k, x]) => { localStorage.clear(); localStorage.setItem('gl:' + k, x!); }, [key, v]);
     await page.reload();
     await screen(page, 'plan');
-    await expect(big(page)).toHaveText('7:43');
+    await expect(own(page)).toHaveText('7:43');
     await expect(hero(page)).not.toContainText(/NaN|undefined/);
-    await btn(page, 'Same train').click();
+    await btn(page, /^Thane/).click();
     await tab(page, 'Trips');
     await screen(page, 'trips');
     await settings(page, /^My rules/);
@@ -282,7 +285,7 @@ test('test mode in the morning works after the real trip of today is saved', asy
   await btn(page, /^Try another time/).click();
   await btn(page, /^Changing at Panvel/).click();
   await screen(page, 'plan');
-  await expect(big(page)).toHaveText('7:43');
+  await expect(own(page)).toHaveText('7:43');
   await btn(page, 'Stop').click();
   await screen(page, 'reached');
   expect(await stored<TripRecord[]>(page, 'trips')).toHaveLength(1);

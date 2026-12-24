@@ -9,6 +9,7 @@ import { usualPlan } from './options.ts';
 import { findRun } from './runs.ts';
 import { ifMissed } from './session.ts';
 import { neighbours } from './signs.ts';
+import { asksBoard, boardGuess, boardText } from './board.ts';
 import { addDays, daysBetween, isWorkday, weekday } from './time.ts';
 
 const sameTrains = (a: Option, b: Option | null) => !!b && a.legs.map((l) => l.tripId + l.from).join() === b.legs.map((l) => l.tripId + l.from).join();
@@ -79,13 +80,17 @@ function offText(date: string, days: Days | undefined): string {
 
 function plainDay(a: WeekArgs, date: string | null, on: string): WatchDay {
   const days = date ? a.days : undefined, o = usualPlan({ tt: a.tt, date: on, settings: a.settings, days });
-  return { date, on: true, dir: 'office', ...(o ? morningOf(o, a.tt, on, a.settings, days) : NO_TRAINS), extra: [], holiday: null, offText: null };
+  return { date, on: true, dir: 'office', ...(o ? morningOf(o, a.tt, on, a.settings, days) : NO_TRAINS), extra: [], holiday: null, board: boardOf(o, on, a), offText: null };
 }
+
+/** The alert for the minute his short train comes in: where can it go now? */
+const boardOf = (o: Option | null, date: string, a: WeekArgs): string | null =>
+  (o && asksBoard(o) ? boardText(boardGuess({ tt: a.tt, date, option: o, arr: o.legs[0]!.arr, days: a.boards ?? [] }), date) : null);
 
 const bases = new WeakMap<Timetable, { key: string; days: WatchDay[]; routine: WatchDay }>();
 /** The days as they are without a running trip and without the switch of today. Worked out again only when something changes. */
 function baseOf(a: WeekArgs) {
-  const key = JSON.stringify([a.date, a.settings, a.days ?? {}, a.asked ?? {}]);
+  const key = JSON.stringify([a.date, a.settings, a.days ?? {}, a.asked ?? {}, a.boards ?? []]);
   const old = bases.get(a.tt);
   if (old?.key === key) return old;
   const list: WatchDay[] = [];
@@ -109,12 +114,16 @@ function withTrip(base: WatchDay, session: Session, a: WeekArgs): WatchDay {
   if (lastTrip?.session === session && lastTrip.base === base && lastTrip.settings === a.settings) return lastTrip.day;
   const o = session.done ? null : session.option, date = session.date;
   let day: WatchDay;
-  if (!o?.legs.length) day = { ...base, dir: session.dir, ...NO_TRAINS };
+  if (!o?.legs.length) day = { ...base, dir: session.dir, ...NO_TRAINS, board: null };
   else if (session.dir === 'office') day = { ...base, ...morningOf(o, a.tt, date, a.settings, a.days, session) };
   else day = {
     ...base, dir: 'home', legs: o.legs.map((l) => watchLeg(l, a.tt, date)), next: null, sample: lineSample(a.tt, date, session.startedAt), leaveAt: null,
     windowFrom: session.startedAt, windowUntil: session.startedAt + EVENING_MAX, reachPlace: o.reachPlace,
   };
+  // He has read the board already.
+  const main = o?.legs[1];
+  if (main) day.board = session.sameTrain || session.said?.includes(`on:${main.tripId}`) ? null : boardOf(o, date, a);
+  else day.board = null;
   lastTrip = { session, base, settings: a.settings, day };
   return day;
 }

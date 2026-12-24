@@ -1,20 +1,16 @@
-import '@fontsource/barlow/latin-400.css';
-import '@fontsource/barlow/latin-500.css';
-import '@fontsource/barlow/latin-600.css';
-import '@fontsource/barlow/latin-700.css';
-import '@fontsource/barlow-condensed/latin-600.css';
-import '@fontsource/barlow-condensed/latin-700.css';
+import './styles/fonts.css';
 import './styles/app.css';
 import { createRoot } from 'react-dom/client';
 import { native, onNative } from './bridge.ts';
 import { goBack, goTab, gotFile, gotUpdate, lookForUpdate, missedTrain, openSheet, say, syncFinished } from './state/actions.ts';
 import { news, startLive, wakeUp } from './state/live.ts';
-import { clockMs, clockTick, commit, getState, onCommit, readPerms, reloadFromPhone } from './state/store.ts';
+import { clockMs, clockTick, commit, getState, onCommit, readPerms, reloadFromPhone, takeLeft } from './state/store.ts';
 import { startTheme } from './state/theme.ts';
 import { App, Safe } from './ui/App.tsx';
 
 startTheme();
 commit({});
+takeLeft();
 startLive();
 
 // One clock for the whole app, once a minute, and none while nobody looks at it.
@@ -57,5 +53,5 @@ onNative((name, data) => {
 });
 
 // The fonts are inside the app, so this takes a moment only. It avoids a jump in the text.
-const fonts = ['400 16px Barlow', '600 16px Barlow', '700 16px Barlow', '700 40px "Barlow Condensed"'].map((f) => document.fonts.load(f));
+const fonts = ['400 16px Archivo'].map((f) => document.fonts.load(f));
 void Promise.race([Promise.allSettled(fonts), new Promise((r) => setTimeout(r, 600))]).then(() => createRoot(document.getElementById('root')!).render(<Safe><App /></Safe>));

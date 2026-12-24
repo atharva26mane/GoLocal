@@ -1,7 +1,8 @@
 /** Argument and result shapes of the core functions. */
-import type { Contact, Days, Dir, Health, LiveMap, Option, Session, Settings, StationCode, Timetable, TodayOverride, TripRecord } from './types.ts';
+import type { Became, Contact, Days, Dir, Health, LiveMap, Option, Session, Settings, StationCode, Timetable, TodayOverride, TripRecord } from './types.ts';
 
 /** Everything a session reducer needs to know. `now` = minutes after midnight of `date`. */
+export interface BoardDay { date: string; station: StationCode; /** the short train he came with */ first: { tripId: string; dep: number }; main: { tripId: string; dep: number }; became?: Became; pf?: string }
 export interface Ctx { tt: Timetable; date: string; now: number; settings: Settings; live?: LiveMap; days?: Days }
 
 export interface MorningArgs {
@@ -75,4 +76,6 @@ export interface WeekArgs {
   session: Session | null; tt: Timetable; date: string; settings: Settings; days?: Days; today?: TodayOverride | null; health?: Health | null; now: number;
   /** answered holiday questions: then the alert does not say "Today is Christmas." any more */
   asked?: Record<string, true>;
+  /** what the board showed on his other days */
+  boards?: BoardDay[];
 }

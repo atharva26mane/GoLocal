@@ -18,6 +18,7 @@ import java.time.ZoneId
 internal object Notifier {
     const val LEAVE = "leave"
     const val LATE = "late"
+    const val BOARD = "board"
     const val UPDATES = "updates"
     const val STEP = "step"
     const val ID_LEAVE = 1
@@ -26,6 +27,7 @@ internal object Notifier {
     const val ID_SIGN = 21
     const val ID_PLACE = 22
     const val ID_REMINDER = 23
+    const val ID_BOARD = 24
     const val ID_UPDATE = 30
     const val ID_TEST = 40
     const val ID_STEP = 50
@@ -40,6 +42,7 @@ internal object Notifier {
         val manager = manager(context)
         manager.createNotificationChannel(loud(LEAVE, "Leave home", "Rings when it is time to leave for the train", true))
         manager.createNotificationChannel(loud(LATE, "Train is late", "When a train of your plan runs late or is missing", true))
+        manager.createNotificationChannel(loud(BOARD, "Read the board", "When your first train comes in: where it goes now", true))
         manager.createNotificationChannel(
             NotificationChannel(UPDATES, "Timetable changes", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "When the times of your usual trains change"
@@ -63,6 +66,7 @@ internal object Notifier {
         Alert.Kind.SIGN -> ID_SIGN
         Alert.Kind.PLACE -> ID_PLACE
         Alert.Kind.REMINDER -> ID_REMINDER
+        Alert.Kind.BOARD -> ID_BOARD
         Alert.Kind.UPDATE -> ID_UPDATE
     }
 
@@ -76,7 +80,7 @@ internal object Notifier {
 
     /** Leave today: alerts about today's trip make no sense any more. */
     fun clearTrip(context: Context) {
-        for (id in listOf(ID_LEAVE, ID_LINE, ID_SIGN, ID_PLACE, ID_REMINDER, ID_STEP) + (0 until LATE_SLOTS).map { ID_LATE + it }) cancel(context, id)
+        for (id in listOf(ID_LEAVE, ID_LINE, ID_SIGN, ID_PLACE, ID_REMINDER, ID_BOARD, ID_STEP) + (0 until LATE_SLOTS).map { ID_LATE + it }) cancel(context, id)
     }
 
     private fun show(context: Context, id: Int, alert: Alert, vibrate: Boolean, buttons: Boolean) {
@@ -183,6 +187,7 @@ internal object Notifier {
     private fun channel(context: Context, kind: Alert.Kind, vibrate: Boolean): String = when (kind) {
         Alert.Kind.UPDATE -> UPDATES
         Alert.Kind.LEAVE, Alert.Kind.REMINDER -> if (vibrate) LEAVE else quiet(context, LEAVE, "Leave home, no vibration")
+        Alert.Kind.BOARD -> if (vibrate) BOARD else quiet(context, BOARD, "Read the board, no vibration")
         else -> if (vibrate) LATE else quiet(context, LATE, "Train is late, no vibration")
     }
 

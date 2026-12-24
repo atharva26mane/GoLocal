@@ -51,7 +51,7 @@ const SHOTS: Shot[] = [
   { name: '60-tell-friend', at: '7:50', do: all(btn('Tell someone'), btn('Friend')), view: 'train' },
   { name: '61-contact', at: '11:30', do: all(page(/^Messages/), btn(/^Office/)), view: 'messages' },
   { name: '62-your-trains', at: '11:30', o: { storage: { trips: [...TEN, ...HOME, TRIPS[2]!] } }, do: tab('Trips'), view: 'trips', small: true },
-  { name: '63-seat-record', at: '7:28', o: { storage: { trips: TEN } }, do: btn('I changed'), view: 'plan' },
+  { name: '63-seat-record', at: '7:28', o: { storage: { trips: TEN } }, do: btn(/^Somewhere else/), view: 'plan' },
   { name: '63-seat-record-early', at: '7:17', o: { storage: { trips: TEN } }, view: 'plan' },
   { name: '64-choose-record', at: '18:00', o: { storage: { trips: HOME } }, do: btn('I’m leaving'), view: 'pickhome', small: true },
   { name: '65-settings', at: '11:30', o: { storage: { ...MARKS, contacts, settings: { passUntil: '2027-01-31' } } }, do: tab('Settings'), view: 'settings', small: true },
