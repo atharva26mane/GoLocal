@@ -21,10 +21,11 @@ data class Voice(val sound: Sound?, val vibrate: Boolean = true)
 object Sounds {
     const val LEAVE = "leave"
     const val BOARD = "board"
+    const val BAG = "bag"
     const val DOWN = "down"
     const val LATE = "late"
     const val ASK = "ask"
-    val IDS = listOf(LEAVE, BOARD, DOWN, LATE, ASK)
+    val IDS = listOf(LEAVE, BOARD, BAG, DOWN, LATE, ASK)
 
     /** Null when there is no choice in it at all. */
     fun parse(value: Any?): Map<String, Sound>? {
@@ -37,8 +38,8 @@ object Sounds {
     fun voice(sounds: Map<String, Sound>?, vibrate: Boolean, id: String?): Voice = Voice(
         when (id) {
             null -> null
-            // These two are new, so there is no old way for them.
-            DOWN -> sounds?.get(id) ?: Sound.RING
+            // These are new, so there is no old way for them.
+            DOWN, BAG -> sounds?.get(id) ?: Sound.RING
             ASK -> sounds?.get(id) ?: Sound.SILENT
             else -> if (sounds == null) null else sounds[id] ?: Sound.VIBRATE
         },
@@ -48,6 +49,7 @@ object Sounds {
     /** Waits and buzzes in turn, in milliseconds. The first wait is the pause when a ringing alert starts again. */
     fun pattern(id: String): LongArray = when (id) {
         DOWN -> longArrayOf(300, 800, 250, 800, 250, 800)
+        BAG -> longArrayOf(300, 200, 150, 200, 500, 200, 150, 200)
         BOARD -> longArrayOf(300, 200, 150, 200, 150, 800)
         LATE -> longArrayOf(300, 200, 150, 200)
         LEAVE -> longArrayOf(300, 800, 250, 200)

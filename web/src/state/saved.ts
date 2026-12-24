@@ -35,6 +35,9 @@ export function readSession(): Session | null {
   // Half of a missed stop is worse than none: then he goes on with the plan he had.
   if (x.stuck !== undefined && !(isObj(x.stuck) && str(x.stuck.tripId) && str(x.stuck.at) && str(x.stuck.next) && num(x.stuck.arr) && o !== null && (x.stuck.option === null || (isObj(x.stuck.option) && Array.isArray(x.stuck.option.legs) && all(x.stuck.option.legs, leg))))) delete x.stuck;
   if (x.overshot !== undefined && !(isObj(x.overshot) && str(x.overshot.at) && str(x.overshot.tripId))) delete x.overshot;
+  if (x.bag !== undefined && !(isObj(x.bag) && str(x.bag.trip) && typeof x.bag.up === 'boolean')) delete x.bag;
+  if (x.lost !== undefined && !(isObj(x.lost) && num(x.lost.dep))) delete x.lost;
+  if (x.stay !== undefined && !(isObj(x.stay) && isObj(x.stay.option) && isDir(x.stay.option.dir) && num(x.stay.option.reachPlace) && Array.isArray(x.stay.option.legs) && x.stay.option.legs.length > 0 && all(x.stay.option.legs, (l) => leg(l) && str(l.to) && num(l.arr)))) delete x.stay;
   if (x.said !== undefined && !(Array.isArray(x.said) && x.said.every(str))) delete x.said;
   if (x.downs !== undefined && !(Array.isArray(x.downs) && x.downs.every(str))) delete x.downs;
   return x as unknown as Session;
@@ -102,7 +105,7 @@ export function readHealth(): Health {
 }
 /** trains he found out to be AC trains */
 export function readAC(): string[] { const x = read('ac'); return Array.isArray(x) ? [...new Set(x.filter((i): i is string => str(i) && !!i))].slice(-200) : []; }
-const WHAT = ['left', 'on', 'off', 'stuck', 'thane', 'elsewhere', 'seat', 'easy', 'push'];
+const WHAT = ['left', 'on', 'off', 'stuck', 'thane', 'elsewhere', 'seat', 'easy', 'push', 'bag'];
 /** Taps while the app was closed. Unknown ones are dropped here. */
 export function readAnswers(): Answer[] {
   const x = read('answers');

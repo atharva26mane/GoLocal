@@ -1,6 +1,7 @@
 /** "Show other trains": the train he waits for gives no sign. His plan stays until he picks another one. */
 import { evaluate, fmt, stationName } from '../core/index.ts';
-import { goBack, itComes, take } from '../state/actions.ts';
+import { itComes, take } from '../state/actions.ts';
+import { goBack } from '../state/nav.ts';
 import { nextLeg, prefs, tripOf, useApp, waysWithout } from '../state/store.ts';
 import { Card, Title } from './kit.tsx';
 import { OptionCard, WayLine } from './parts.tsx';

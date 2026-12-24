@@ -47,6 +47,7 @@ import com.badshah.golocal.logic.Trip
 import com.badshah.golocal.logic.Update
 import com.badshah.golocal.logic.Voice
 import com.badshah.golocal.logic.Wake
+import com.badshah.golocal.logic.WatchEngine
 import com.badshah.golocal.logic.Watches
 import com.badshah.golocal.logic.Way
 import com.badshah.golocal.logic.WidgetText
@@ -121,7 +122,7 @@ class PhoneTest {
     }
 
     private fun clean() {
-        for (key in listOf(Phone.TODAY, Phone.ALERT_STATE, TapBox.KEY, Watches.DAYS, "left", Reminder.KEY, Places.KEY, Wake.KEY, Health.KEY)) store.remove(key)
+        for (key in listOf(Phone.TODAY, Phone.ALERT_STATE, TapBox.KEY, Watches.DAYS, Reminder.KEY, Places.KEY, Wake.KEY, Health.KEY)) store.remove(key)
     }
 
     @After
@@ -188,6 +189,48 @@ class PhoneTest {
         js("location.href='https://example.com/'")
         SystemClock.sleep(1000)
         assertTrue(js("location.href").startsWith("https://appassets.androidplatform.net/assets/www/"))
+    }
+
+    /** The back button of the phone: from a trip to the main screen, then out of the test, and only then out of the app. */
+    @Test
+    fun a3_backLeadsToTheMainScreen() {
+        fun there(what: String, css: String) = waitFor(what) { js("!!document.querySelector('$css')") == "true" }
+        fun tap(words: String) {
+            waitFor("the button $words") {
+                js(
+                    "(function(){var b=[].slice.call(document.querySelectorAll('button')).filter(function(e){return e.innerText.trim().indexOf('$words')===0})[0];" +
+                        "if(b)b.click();return !!b})()",
+                ) == "true"
+            }
+            SystemClock.sleep(700)
+        }
+        openApp()
+        SystemClock.sleep(1500)
+        // At the time of a real trip the app opens on it.
+        if (js("!!document.querySelector('nav.nav')") != "true") device.pressBack()
+        there("the bar at the bottom", "nav.nav")
+        tap("Settings")
+        tap("Check the app")
+        tap("Try another time")
+        tap("On the train to office")
+        there("a trip with its arrow", ".screen .up")
+        shot("5-trip")
+        device.pressBack()
+        there("the main screen while a trip runs", ".screen[data-screen=running]")
+        shot("6-main-during-a-trip")
+        tap("Open trip")
+        there("the trip again", ".screen .up")
+        device.pressBack()
+        tap("Stop trip")
+        there("the main screen after a stop", ".screen[data-screen=office]")
+        shot("7-main-after-a-stop")
+        device.pressBack()
+        waitFor("the test is over") { js("!document.querySelector('.testbar')") == "true" }
+        assertTrue("still in the app", Events.onScreen)
+        if (js("!!document.querySelector('nav.nav')") != "true") device.pressBack()
+        SystemClock.sleep(700)
+        device.pressBack()
+        waitFor("the app goes to the background") { !Events.onScreen }
     }
 
     @Test
@@ -519,6 +562,61 @@ class PhoneTest {
         device.pressHome()
         Notifier.clearTrip(app)
         waitFor("the step goes with the trip") { stepText() == null }
+    }
+
+    /** His bag on the rack: five minutes before, in the train where he sits or stands. And "Get down" at a change on the way. */
+    @Test
+    fun b91_bagAndChange() {
+        val (_, second) = usual()
+        Events.visible = false
+        val week = Json.obj(store.get(Watches.WEEK))!!
+        val routine = Json.asMap(week["routine"])!!
+        val last = Json.asMap(routine.list("legs")!!.last())!!.text("tripId")!!
+        val more = mapOf("down" to mapOf("station" to "DIGH", "bag" to true, "stuck" to null), "ask" to false, "bag" to last, "hops" to emptyList<Any>(), "gap" to null)
+        Watches.save(store, Json.write(week + mapOf("routine" to (routine + more), "sounds" to mapOf("bag" to "ring", "down" to "ring"), "downLead" to mapOf("office" to 2, "home" to 2))))
+        val arrives = Phone.engine(app).planFor(day)!!.legs.last().arr
+        store.set(Phone.ALERT_STATE, AlertState(day, leaveDone = true, lastCallDone = true, answered = true, lineDone = true).toJson())
+        round(second)
+        assertEquals("too early", 0, round(arrives - 6).size)
+        assertEquals("Take your bag from the rack / Digha Gaon in 5 min.", round(arrives - 5).single().let { it.title + " / " + it.text })
+        waitFor("the bag") { notes.activeNotifications.any { it.id == Notifier.ID_BAG } }
+        val shown = notes.activeNotifications.single { it.id == Notifier.ID_BAG }.notification
+        assertTrue("it rings", shown.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals(listOf("I have it"), shown.actions.map { it.title.toString() })
+        shade("15-take-your-bag")
+        AlertRunner(app, clock(arrives - 4), schedule = { }).told(Tap.BAG, last, Notifier.ID_BAG)
+        waitFor("quiet") { notes.activeNotifications.none { it.id == Notifier.ID_BAG } }
+        assertEquals(listOf("bag"), answers())
+        assertEquals("he has it already", "In 2 min. Go to the door.", round(arrives - 2).single().text)
+
+        val legs = Phone.engine(app).planFor(day)!!.legs
+        Notifier.post(app, WatchEngine.hopAlert(legs[0], legs[1], 2, 11, lost = false, stays = true, bag = true), Voice(Sound.RING))
+        waitFor("the change") { notes.activeNotifications.any { it.id == Notifier.ID_HOP } }
+        assertEquals(listOf("I got down", "I stay in"), notes.activeNotifications.single { it.id == Notifier.ID_HOP }.notification.actions.map { it.title.toString() })
+        shade("16-change-on-the-way")
+        Notifier.answered(app, Tap.HOP)
+        waitFor("quiet again") { notes.activeNotifications.none { it.id == Notifier.ID_HOP } }
+    }
+
+    /** "Stop trip" in the app: nothing of it stays on the phone, and the next trip can call him again. */
+    @Test
+    fun b51_aStoppedTripIsSilent() {
+        val first = usual().first
+        Events.visible = false
+        round(first - 13)
+        waitFor("the alert and the step") { stepText() == "LEAVE for the ${fmt(first)}" && notes.activeNotifications.any { it.id == Notifier.ID_LEAVE } }
+        val before = store.get(Watches.WEEK)!!
+        val week = Json.obj(before)!!
+        val empty = Json.asMap(week["routine"])!! + mapOf("date" to day.toString(), "legs" to emptyList<Any>(), "leaveAt" to null)
+        // As the page does it: first the plan of this day without trains, then the trip is forgotten.
+        Watches.save(store, Json.write(week + ("days" to listOf(empty))))
+        AlertRunner(app, clock(first - 12), schedule = { }).forgetTrip()
+        waitFor("silence") { notes.activeNotifications.isEmpty() }
+        assertEquals(emptyList<Alert>(), round(first - 8))
+        assertNull("no step", stepText())
+        Watches.save(store, before)
+        round(first - 13)
+        waitFor("a new trip calls again") { notes.activeNotifications.any { it.id == Notifier.ID_LEAVE } && stepText() == "LEAVE for the ${fmt(first)}" }
     }
 
     @Test

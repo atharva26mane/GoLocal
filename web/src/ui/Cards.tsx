@@ -11,7 +11,7 @@ import { answerHoliday, closeSheet, hideNotice, itComes, missedTrain, onIt, open
 import { news, tryAgain } from '../state/live.ts';
 import { lineNow, lostTrain, newVersion, oldTimetable, passOf, prefsOf, stillThere, useApp, type State } from '../state/store.ts';
 import { Notice, Sheet } from './kit.tsx';
-import type { View } from './Today.tsx';
+import type { View } from '../state/nav.ts';
 import { cap, dayName, lateText, whenDay } from './text.ts';
 
 export type CardId = 'call' | 'place' | 'sign' | 'perm' | 'notice' | 'holiday' | 'live' | 'timetable' | 'pass' | 'update';
@@ -21,6 +21,7 @@ const freshNotice = (s: State) => lineNow(s)?.notices.find((n) => !s.noticeSeen.
 /** The cards that have something to say, the most important first. */
 export function cardsOf(s: State, view: View): CardId[] {
   if (view === 'pickhome') return [];
+  // On the main screens of a trip or of a stopped one: only what is about the app, not about a train.
   const on = view !== 'off', busy = view === 'choose', all: [CardId, boolean][] = [
     ['call', on && s.test?.show === 'call'],
     ['place', on && !!stillThere(s)],

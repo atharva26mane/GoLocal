@@ -10,7 +10,6 @@ import com.badshah.golocal.logic.Ask
 import com.badshah.golocal.logic.Fix
 import com.badshah.golocal.logic.Health
 import com.badshah.golocal.logic.HttpReply
-import com.badshah.golocal.logic.Json
 import com.badshah.golocal.logic.LineInfo
 import com.badshah.golocal.logic.LiveReport
 import com.badshah.golocal.logic.Places
@@ -173,10 +172,19 @@ internal class AlertRunner(
         schedule()
     }
 
-    /** "I left" in the app. */
+    /**
+     * He stopped the trip in the app: every notification about it goes, and nothing he said or heard today counts for the
+     * next one. When he starts again it can ring for that one.
+     */
+    fun forgetTrip() {
+        Notifier.clearTrip(context)
+        change { engine, now, s -> Unit to engine.forgotten(now, s) }
+        step()
+        schedule()
+    }
+
+    /** "I left" in the app. The page keeps it with the trip, so it can also be taken back there. */
     fun leftHome() {
-        // The web part reads it the next time: he is on his way.
-        store.set(LEFT, Json.write(now().toLocalDate().toString()))
         change { engine, now, s -> Unit to engine.told(now, s, Tap.LEFT, null) }
         Notifier.cancel(context, Notifier.ID_LEAVE)
         step()
@@ -250,7 +258,6 @@ internal class AlertRunner(
     }
 
     private companion object {
-        const val LEFT = "left"
         val LOCK = Any()
     }
 }

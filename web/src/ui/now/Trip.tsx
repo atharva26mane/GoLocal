@@ -5,11 +5,12 @@ import {
   type CrowdLevel, type Leg, type Now, type Option, type StationCode,
 } from '../../core/index.ts';
 import { native } from '../../bridge.ts';
-import { leftHome, missed, openAboard, openSheet, setSchedule, tellCrowd } from '../../state/actions.ts';
+import { leftHome, missed, openAboard, openPage, openSheet, setSchedule, tellCrowd } from '../../state/actions.ts';
 import {
-  atStation, boardIsMine, boardIsOther, couldNotGetDown, gotDown, gotOn, gotSeat, nowOf, outThere, patternOf, platformWas, seatDone, seatWasAt, sits, stands, toggleBag,
+  atStation, boardIsMine, boardIsOther, couldNotGetDown, gotDown, gotOn, gotSeat, nowOf, outThere, patternOf, platformWas, seatDone, seatWasAt, sits, stands, stayIn, bagIs, bagUp,
 } from '../../state/now.ts';
 import { prefs, stationNow, useApp, type State, type Trip } from '../../state/store.ts';
+import { useBack } from '../../state/nav.ts';
 import { cx } from '../kit.tsx';
 import { orList, platformsOf } from '../platforms.ts';
 import { mins, NB } from '../text.ts';
@@ -40,6 +41,7 @@ export function TripScreen({ trip }: { trip: Trip }) {
     case 'platform': return <Platform {...p} />;
     case 'unsure': return <Unsure key={id} {...p} />;
     case 'ask': return <Ask {...p} />;
+    case 'bag': return <BagAsk {...p} />;
     case 'stand': return trip.session.before?.main ? <Back {...p} /> : <Stand {...p} />;
     case 'near': return <Near {...p} />;
     case 'seat': return <Seat {...p} />;
@@ -84,7 +86,7 @@ function Wait(p: P) {
   const { s, t, dusk } = p, { l, e, last } = legAt(p), pf = pfOf(t, l), next = t.option.legs[p.n.leg + 1], gone = s.now > e.dep, twin = otherTrain(s, l, pf);
   return (
     <Frame tone="wait" pic={<StationScene code={l.from} dusk={dusk} />} place={stationName(l.from)}>
-      <BigTime min={l.dep}><Live on={e.source === 'live'} />{comesText(l, e)}</BigTime>
+      <BigTime min={l.dep}><Live on={e.source === 'live' && !e.old} />{comesText(l, e)}</BigTime>
       <Ln>{pf.length ? `Platform${NB}${orList(pf)}. ` : ''}The board says {boardOf(t.option, p.n.leg)}.{next && !last ? ` You change at ${stationName(l.to)}.` : ''}</Ln>
       {l.tip ? <Ladies tip={l.tip} /> : <><TrainLine s={s} t={t} />{twin && <div className="hint">{twin}</div>}</>}
       {l.startsHere && <Sm>It starts here{gone ? '' : `, ${leftOf(e.dep, s.now)}`}.</Sm>}
@@ -167,21 +169,24 @@ function Ride(p: P) {
       <Segs stops={stops.slice(1).map((x) => ({ code: x.code, state: x.state }))} />
       <div className="twoends"><span>{n.nextStop ? `Next is ${n.nextStop.name}` : ''}</span><span>{next ? `Then the ${fmt(next.dep - next.delay)}` : ''}</span></div>
       <Gap /><Strip view="plan" />
+      <Tools p={p} bag={l.arr - l.dep >= 10} />
       <Row><BigBtn kind="line" onClick={gotDown}>I got down at {stationName(l.to)}</BigBtn></Row>
+      {t.session.stay && <Row><BigBtn kind="text" onClick={stayIn}>No, I stay in this train</BigBtn></Row>}
     </Frame>
   );
 }
 
 function Hop(p: P) {
-  const { s, t, n } = p, { l, e } = legAt(p), next = t.option.legs[n.leg + 1], x = t.ev.legs[n.leg + 1], ends = l.terminus === l.to, gap = x ? x.dep - e.arr : 0, here = s.now >= e.arr;
+  const { s, t, n } = p, { l, e } = legAt(p), next = t.option.legs[n.leg + 1], x = t.ev.legs[n.leg + 1], ends = l.terminus === l.to, gap = x ? x.dep - e.arr : 0, here = s.now >= e.arr, pf = next ? pfOf(t, next) : [];
   return (
     <Frame tone="down" pic={<Scene name="standing" />} place={trainName(t.option, n.leg)}>
       <div className="over">Change at</div>
       <BigName name={stationName(l.to)} size={86} />
-      <Ln>{here ? 'Get down now.' : `Get down at ${fmt(e.arr)}.`}{next && x ? ` Then the ${fmt(next.dep)}, you have ${mins(Math.max(0, gap))}.` : ''}</Ln>
+      <Ln>{here ? 'Get down now.' : `Get down at ${fmt(e.arr)}.`}{next && x ? ` Then the ${fmt(next.dep)}${pf.length === 1 ? ` on platform${NB}${pf[0]}` : ''}, you have ${mins(Math.max(0, gap))}.` : ''}</Ln>
       <Sm>{ends ? 'This train ends there, so no hurry.' : 'Go to the door now.'}</Sm>
       <Gap /><Strip view="plan" />
-      <Row><BigBtn flex={2} onClick={gotDown}>I got down</BigBtn>{!ends && <BigBtn kind="line" flex={1.2} onClick={couldNotGetDown}>Could not</BigBtn>}</Row>
+      {bagUp(t, n.leg) && <TakeBag />}
+      <Row><BigBtn flex={2} onClick={gotDown}>I got down</BigBtn>{t.session.stay ? <BigBtn kind="line" flex={1.2} onClick={stayIn}>I stay in</BigBtn> : !ends && <BigBtn kind="line" flex={1.2} onClick={couldNotGetDown}>Could not</BigBtn>}</Row>
     </Frame>
   );
 }
@@ -191,7 +196,7 @@ function Next(p: P & { back?: boolean }) {
   const { s, t, n, dusk, back } = p, { l, e } = legAt(p), name = boardOf(t.option, n.leg), hint = platformHint(s, t, n.leg), prev = t.ev.legs[n.leg - 1], whole = Math.max(6, l.dep - (prev?.arr ?? l.dep - 15));
   return (
     <Frame tone="next" pic={<StationScene code={l.from} dusk={dusk} />} place={stationName(l.from)}>
-      <BigTime min={l.dep}><Live on={e.source === 'live'} />{leftOf(e.dep, s.now)}{e.delay > 0 && `, ${e.delay}${NB}min late`}</BigTime>
+      <BigTime min={l.dep}><Live on={e.source === 'live' && !e.old} />{leftOf(e.dep, s.now)}{e.delay > 0 && `, ${e.delay}${NB}min late`}</BigTime>
       <Ln>{back ? `The board says ${name}. Get down at ${stationName(l.to)}, ${fmt(e.arr)}.` : <>Catch this one. The board says {name}.{l.startsHere && ' It starts here.'}</>}</Ln>
       {(hint || back) && <Sm>{hint}{back && ' Stay near the door this time.'}</Sm>}
       {l.tip && <Ladies tip={l.tip} />}
@@ -224,7 +229,7 @@ function Unsure(p: P) {
       <Sm>By the clock you should be. It reaches {stationName(l.to)} at {fmt(e.arr)}.</Sm>
       <Gap /><Strip view="plan" />
       <Row><BigBtn flex={2} onClick={() => gotOn(n.leg)}>Yes, I’m in it</BigBtn><MissedIt /></Row>
-      <Row><BigBtn kind="text" onClick={() => openAboard(t.option.dir)}>I’m in another train</BigBtn></Row>
+      <Row>{t.session.stay ? <BigBtn kind="text" onClick={stayIn}>I stayed in the {fmt(t.option.legs[0]!.dep)}</BigBtn> : <BigBtn kind="text" onClick={() => openAboard(t.option.dir)}>I’m in another train</BigBtn>}</Row>
     </Frame>
   );
 }
@@ -242,15 +247,46 @@ function Ask({ t, n, dusk }: P) {
 }
 
 const quiet = (o: Option, arr: number) => `Quiet now until ${stationName(o.legs.at(-1)!.to)}, ${fmt(arr)}`;
+const TakeBag = () => <button type="button" className="takebag" onClick={() => bagIs(false)}><Bag size={32} hop /><span>Take your bag from the rack</span><b>I have it</b></button>;
+/** minutes before he gets down that the bag is called, here and by the alert */
+const BAG_CALL = 5;
+/** Right after "Standing", in every train. The answer stays when he sits down later. */
+function BagAsk(p: P) {
+  const { t, n } = p, { l } = legAt(p);
+  return (
+    <Frame tone="stand" pic={<Scene name="standing" />} place={trainName(t.option, n.leg)}>
+      <Big size={92} wide={62} label="BAG">BAG</Big>
+      <Ln>Is it on the rack?</Ln>
+      <Sm>If yes, it calls you {BAG_CALL} min before {stationName(l.to)}, also when you sit.</Sm>
+      <Gap><span className="bigbag" aria-hidden="true"><Bag size={76} /></span></Gap>
+      <Row><BigBtn kind="green" onClick={() => bagIs(true)}>Yes, on the rack</BigBtn><BigBtn kind="line" onClick={() => bagIs(false)}>No</BigBtn></Row>
+    </Frame>
+  );
+}
+/** The two things he can always need in a train: his bag, and a quicker way. */
+function Tools({ p, bag = true }: { p: P; bag?: boolean }) {
+  const { s, t, n } = p, { e } = legAt(p), up = bagUp(t, n.leg);
+  if (up && e.arr - s.now <= BAG_CALL) return <TakeBag />;
+  return (
+    <div className="tools">
+      {bag && <button type="button" className="tool" aria-pressed={up} onClick={() => bagIs(!up)}><Bag size={24} /><span>{up ? 'Bag is on the rack' : 'Bag on the rack?'}</span></button>}
+      <button type="button" className="tool" onClick={() => openPage({ name: 'quicker' })}><Fast /><span>Go quicker</span></button>
+    </div>
+  );
+}
+const Fast = () => <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5l7 7-7 7M12 5l7 7-7 7" /></svg>;
+/** He wanted to change, and that train can not be reached any more. */
+const Lost = ({ p }: { p: P }) => (p.t.session.lost ? <Sm>You can’t catch the {fmt(p.t.session.lost.dep)} any more. Stay in this train.</Sm> : null);
 function Stand(p: P) {
-  const { t, n } = p, { e } = legAt(p), bag = !!t.session.bag;
+  const { t, n } = p, { e } = legAt(p);
   return (
     <Frame tone="stand" pic={<Scene name="standing" />} place={trainName(t.option, n.leg)}>
       <Big size={69} wide={62}>STAND{NB}INSIDE</Big>
       <Ln>Between the seats, under a fan. Not at the door.</Ln>
-      <button type="button" className="bagbtn" aria-pressed={bag} onClick={toggleBag}><Bag /><span>{bag ? 'Bag is up. It will remind you.' : 'Put your bag on the rack? Tap'}</span></button>
       {n.nextStop && <p className="then num">Next is {n.nextStop.name}, {fmt(n.nextStop.time)}</p>}
+      <Lost p={p} />
       <Gap /><Strip view="train" />
+      <Tools p={p} />
       <Row><BigBtn kind="green" onClick={gotSeat}>I got a seat</BigBtn></Row>
       <p className="hush num">{quiet(t.option, e.arr)}</p>
     </Frame>
@@ -291,6 +327,7 @@ const SeatMan = () => (
 );
 function Seat(p: P) {
   const { s, t, n } = p, [list, setList] = useState(false), stops = longStops(s, t), i = Math.max(0, stops.findIndex((x) => x.code === t.session.seatAt)), stood = stoodOf(t);
+  useBack(list, () => setList(false));
   // Its own station is no answer: there he gets down.
   const from = Math.max(0, Math.min(i - 1, stops.length - 4)), near = stops.slice(from, Math.min(from + 3, stops.length - 1));
   if (list) return <SeatStops stops={stops.slice(0, -1).map((x) => ({ code: x.code, name: x.name, right: fmt(x.time) }))} at={t.session.seatAt ?? null} place={trainName(t.option, n.leg)} onDone={() => { setList(false); seatDone(); }} />;
@@ -332,7 +369,9 @@ function Sit(p: P) {
       <Ln>{lone ? '' : 'is next. '}{lone ? `Get down there, ${fmt(e.arr)}.` : next === to ? `Get down there, ${fmt(e.arr)}.` : `Get down at ${to}, ${fmt(e.arr)}.`}</Ln>
       {!lone && <Segs stops={stops.slice(1).map((x, i) => ({ code: x.code, state: x.state, stood: i < seat }))} />}
       <div className="twoends"><span>{stood > 0 ? `Stood ${mins(stood)}` : 'Sat all the way'}</span>{!lone && <span>{left} {left === 1 ? 'station' : 'stations'} left</span>}</div>
+      <Lost p={p} />
       <Gap /><Strip view="train" />
+      <Tools p={p} />
       <div className="qst">How full is it? Tap if you like</div>
       <div className="crowds" role="group" aria-label="How full is it?">
         {CROWD.map((c) => <button key={c.v} type="button" aria-pressed={level === c.v} onClick={() => tellCrowd(c.v)}><span aria-hidden="true">{[1, 2, 3, 4].map((k) => <i key={k} className={k <= c.v ? 'on' : undefined} />)}</span>{c.n}</button>)}
@@ -349,7 +388,7 @@ function Down(p: P) {
       <Big size={90} wide={60} label="GET DOWN">GET<br />DOWN</Big>
       <Ln>{left > 0 ? `${to} is next, in ${mins(left)}. Go to the door.` : `This is ${to}. Get down now.`}</Ln>
       <Gap /><Strip view="train" />
-      {t.session.bag && <div className="takebag"><Bag size={32} hop /><span>Take your bag from the rack</span></div>}
+      {bagUp(t, p.n.leg) && <TakeBag />}
       <Row><BigBtn flex={2} onClick={gotDown}>I got down</BigBtn><BigBtn kind="line" flex={1.2} onClick={couldNotGetDown}>Could not</BigBtn></Row>
     </Frame>
   );

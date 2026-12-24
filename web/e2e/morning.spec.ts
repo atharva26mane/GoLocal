@@ -57,8 +57,8 @@ test('he answers at every step: the whole trip is known to the minute', async ({
   await screen(page, 'platform');
   await btn(page, /^3$/).click();
   await btn(page, /^STANDING/).click();
-  await btn(page, /^Put your bag/).click();
-  await expect(btn(page, /^Bag is up/)).toHaveAttribute('aria-pressed', 'true');
+  await btn(page, 'Yes, on the rack').click();
+  await expect(btn(page, /^Bag is on the rack/)).toHaveAttribute('aria-pressed', 'true');
   await until(page, '8:15');
   await btn(page, 'I got a seat').click();
   await expect(words(page)).toContainText('You stood 32 min.');
@@ -112,7 +112,7 @@ test('the board shows his train: he stays in, and every answer is counted and ca
 test('"I left" on the alert while the app was closed counts for that day only', async ({ page }) => {
   await open(page, '7:12');
   await screen(page, 'leave');
-  await page.evaluate(() => localStorage.setItem('gl:left', '"2026-12-23"'));
+  await answers(page, [['7:12', 'left']]);
   await event(page, 'resume');
   await screen(page, 'ways');
   await until(page, '7:12', '2026-12-24');
@@ -223,7 +223,7 @@ test('opened late while still at home', async ({ page }) => {
   await open(page, '7:50');
   await screen(page, 'unsure');
   await more(page, 'Help');
-  await btn(page, 'Not on this train').click();
+  await btn(page, 'I’m somewhere else').click();
   await btn(page, 'Still at home').click();
   await screen(page, 'choose');
   await big(page, 'You will be late today');

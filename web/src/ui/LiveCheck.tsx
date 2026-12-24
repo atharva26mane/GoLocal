@@ -1,7 +1,7 @@
 /** Which trains run now on his two lines, and what the live site says about them. Always the real time. */
 import { useEffect, useRef, useState } from 'react';
 import { localDate, minutesOf, stationName, trainsRunningNow, fmt, type LiveTrain, type RunningTrain } from '../core/index.ts';
-import { goBack } from '../state/actions.ts';
+import { goBack } from '../state/nav.ts';
 import { askLive } from '../state/live.ts';
 import { useApp } from '../state/store.ts';
 import { Line, Title } from './kit.tsx';

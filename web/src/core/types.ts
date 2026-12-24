@@ -43,7 +43,7 @@ export interface Settings {
   /** minutes before his station that "Get down" calls him */
   downLead: { office: number; home: number };
 }
-export type AlertId = 'leave'|'board'|'down'|'late'|'ask';
+export type AlertId = 'leave'|'board'|'bag'|'down'|'late'|'ask';
 export type Sound = 'ring'|'vibrate'|'silent';
 /** The four ways he knows. 'other': a change somewhere else */
 export type WayId = 'direct'|'panvel'|'thane'|'nerul'|'vashi'|'other';
@@ -86,6 +86,8 @@ export interface Option {
   reachStation: number;                      // Digha Gaon (office) or Khandeshwar (home), timetable
   reachPlace: number;                        // office or home
   lateMin: number;                           // office: minutes past officeBy (0 when on time)
+  /** he has picked this change himself on the way, and so many minutes are enough for it */
+  gap?: number;
   /** office/home time with today's delays, only set when the option was computed with live data */
   expected?: number;
 }
@@ -100,6 +102,8 @@ export interface LiveTrain {
   fetchedAt: number;        // epoch ms
   http?: number;            // HTTP status, so 429 can be told apart from other errors
   told?: true;              // no report: worked out from the station he named
+  /** why there is nothing newer than this report: the last round failed */
+  miss?: LiveTrain['reason'];
 }
 export type LiveMap = Record<string, LiveTrain|undefined>;
 
@@ -111,6 +115,8 @@ export interface Step {
   title: string; sub?: string; right?: string;
   state: 'done'|'now'|'next'; end?: boolean;
 }
+/** What belongs to the train he sits in, and comes back when he does not change after all. */
+export type Kept = 'option'|'seat'|'seatAt'|'seatT'|'seatTap'|'seatOk'|'sameTrain'|'became'|'pf'|'pfAsked'|'pfNow'|'crowd'|'before'|'here'|'chosenAt'|'keep';
 export interface Session {
   date: string; dir: Dir;
   option: Option|null;           // null while he is choosing
@@ -152,8 +158,12 @@ export interface Session {
   chosenAt?: number;
   /** he has picked his way for this trip (or missed a train after it), so "Which way today?" is over */
   way?: true;
-  /** his bag is on the rack */
-  bag?: boolean;
+  /** his bag in this train: on the rack or not. Another train is another question */
+  bag?: { trip: string; up: boolean };
+  /** he changes on the way to be there earlier ("Go quicker"). The plan he can go back to as long as he sits in that train */
+  stay?: Partial<Pick<Session, Kept>> & { option: Option };
+  /** the train he wanted to change to can not be reached any more, so he stays in his own */
+  lost?: { tripId: string; dep: number };
   /** he has answered or skipped "On which platform was it?" */
   pfAsked?: true;
   /** he has checked the station where he got his seat */
@@ -232,6 +242,13 @@ export interface WatchDay {
   holiday?: string|null;
   /** "Get down": where, and the words when he could not, e.g. "Get down at Thane 8:36. The 8:41 brings you back to Digha Gaon, 8:46." */
   down?: { station: StationCode; bag: boolean; stuck: string|null }|null;
+  /** the trains he leaves for another one, at a station where no board has to be read: "Change at Juinagar". `stuck`: when he can not get out.
+   *  `stay`: said instead when the next train is lost and this one goes there too, at `stayArr` by the timetable */
+  hops?: { tripId: string; stuck: string|null; stay: string|null; stayArr: number|null }[];
+  /** minutes that are enough to change in this plan, when he picked it himself on the way */
+  gap?: number|null;
+  /** the train in which his bag lies on the rack */
+  bag?: string|null;
   /** today only: what he has said on the running trip (session.said, and 'seat:99018' when he sits), so the card and the widget follow his taps in the app */
   said?: string[];
   /** ask "Was it easy to get down?" once after the trip */
@@ -248,5 +265,5 @@ export interface WatchWeek {
   sounds?: Record<AlertId, Sound>; downLead?: { office: number; home: number };
 }
 /** Taps on buttons of notifications and of the widget while the app was closed. Android adds them to the key 'answers', the web part applies them in order and empties it. */
-export interface Answer { date: string; at: number; what: 'left'|'on'|'off'|'stuck'|'thane'|'elsewhere'|'seat'|'easy'|'push'; tripId?: string }
+export interface Answer { date: string; at: number; what: 'left'|'on'|'off'|'stuck'|'thane'|'elsewhere'|'seat'|'easy'|'push'|'bag'; tripId?: string }
 export interface Backup { app: 'GoLocal'; v: 1; savedAt: string; settings: Settings; trips: TripRecord[]; learn: Record<string, { same: number; changed: number }>; days: Days; contacts: Contact[]; asked: Record<string, true> }

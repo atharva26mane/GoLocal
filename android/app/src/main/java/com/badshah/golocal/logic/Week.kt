@@ -39,6 +39,12 @@ data class NextTrain(val dep: Int, val to: String)
 /** Where he gets down at the end, and the words for "Could not". */
 data class Down(val station: String, val bag: Boolean = false, val stuck: String? = null)
 
+/**
+ * A train he leaves for another one, where no board has to be read. [stuck]: when he can not get out. [stay]: when the next
+ * train is lost and this one goes there too, at [stayArr] by the timetable.
+ */
+data class Hop(val tripId: String, val stuck: String? = null, val stay: String? = null, val stayArr: Int? = null)
+
 /** One day as the web part planned it (WatchDay in types.ts). [date] null: the usual morning. */
 data class WatchDay(
     val date: LocalDate?,
@@ -59,6 +65,11 @@ data class WatchDay(
     val board: String? = null,
     /** Null: no "Get down" on this day. */
     val down: Down? = null,
+    val hops: List<Hop> = emptyList(),
+    /** Minutes that are enough for the change of this plan. Null: as in the settings. */
+    val gap: Int? = null,
+    /** The train in which his bag lies on the rack. */
+    val bag: String? = null,
     /** Ask once after the trip how getting down was. */
     val ask: Boolean = false,
     /** What he said in the app on this trip. Null: the web part did not tell. */
@@ -85,9 +96,17 @@ data class WatchDay(
                 o.list("extra").orEmpty().filterIsInstance<String>().filter { it.isNotBlank() }.take(MAX_EXTRA),
                 o.text("holiday")?.takeIf { it.isNotBlank() },
                 o.text("board")?.takeIf { it.isNotBlank() }?.take(MAX_BOARD),
-                down(o, legs), o.flag("ask") == true, o.list("said")?.filterIsInstance<String>()?.toSet(),
+                down(o, legs), hops(o), o.whole("gap")?.coerceIn(0, 60), Trip.idText(o["bag"]), o.flag("ask") == true, o.list("said")?.filterIsInstance<String>()?.toSet(),
             )
         }
+
+        private fun hops(o: JsonMap): List<Hop> = o.list("hops").orEmpty().mapNotNull { item ->
+            val h = Json.asMap(item)
+            val id = Trip.idText(h?.get("tripId"))
+            if (h == null || id == null) null else Hop(id, words(h, "stuck"), words(h, "stay"), h.whole("stayArr"))
+        }
+
+        private fun words(o: JsonMap, key: String): String? = o.text(key)?.takeIf { it.isNotBlank() }?.take(MAX_BOARD)
 
         /** A plan that is older than "Get down" does not know the word. His last station is known all the same. */
         private fun down(o: JsonMap, legs: List<WatchLeg>): Down? {

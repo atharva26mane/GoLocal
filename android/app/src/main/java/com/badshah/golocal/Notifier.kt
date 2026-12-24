@@ -50,6 +50,8 @@ internal object Notifier {
     const val ID_DOWN = 25
     const val ID_ASK = 26
     const val ID_REPLY = 27
+    const val ID_HOP = 28
+    const val ID_BAG = 29
     const val ID_UPDATE = 30
     const val ID_TEST = 40
     const val ID_STEP = 50
@@ -101,6 +103,8 @@ internal object Notifier {
         Alert.Kind.REMINDER -> ID_REMINDER
         Alert.Kind.BOARD -> ID_BOARD
         Alert.Kind.DOWN -> ID_DOWN
+        Alert.Kind.HOP -> ID_HOP
+        Alert.Kind.BAG -> ID_BAG
         Alert.Kind.ASK -> ID_ASK
         Alert.Kind.UPDATE -> ID_UPDATE
     }
@@ -122,7 +126,7 @@ internal object Notifier {
 
     /** Leave today: alerts about today's trip make no sense any more. */
     fun clearTrip(context: Context) {
-        val alerts = listOf(ID_LEAVE, ID_LINE, ID_SIGN, ID_PLACE, ID_REMINDER, ID_BOARD, ID_DOWN, ID_ASK, ID_REPLY, ID_STEP)
+        val alerts = listOf(ID_LEAVE, ID_LINE, ID_SIGN, ID_PLACE, ID_REMINDER, ID_BOARD, ID_DOWN, ID_HOP, ID_BAG, ID_ASK, ID_REPLY, ID_STEP)
         for (id in alerts + (0 until LATE_SLOTS).map { ID_LATE + it }) cancel(context, id)
     }
 
@@ -132,7 +136,9 @@ internal object Notifier {
             Tap.LEFT -> listOf(ID_LEAVE)
             Tap.ON, Tap.SEAT -> listOf(ID_LEAVE, ID_PLACE)
             Tap.SAME, Tap.ELSEWHERE -> listOf(ID_BOARD)
-            Tap.OFF, Tap.STUCK -> listOf(ID_BOARD, ID_DOWN)
+            Tap.OFF, Tap.STUCK -> listOf(ID_BOARD, ID_DOWN, ID_HOP, ID_BAG)
+            Tap.HOP -> listOf(ID_HOP)
+            Tap.BAG -> listOf(ID_BAG)
             Tap.EASY, Tap.PUSH -> listOf(ID_ASK)
             else -> emptyList()
         }
@@ -183,7 +189,7 @@ internal object Notifier {
         // An alert about a train that left hours ago only gets in the way.
         when (alert.kind) {
             Alert.Kind.UPDATE -> Unit
-            Alert.Kind.DOWN -> notification.setTimeoutAfter(15 * MINUTE)
+            Alert.Kind.DOWN, Alert.Kind.HOP, Alert.Kind.BAG -> notification.setTimeoutAfter(15 * MINUTE)
             else -> notification.setTimeoutAfter(2 * HOUR)
         }
         val built = notification.build()
@@ -325,7 +331,7 @@ internal object Notifier {
     // ---- channels ----
 
     private val NAMES = mapOf(
-        Sounds.LEAVE to "Leave home", Sounds.BOARD to "Read the board", Sounds.DOWN to "Get down",
+        Sounds.LEAVE to "Leave home", Sounds.BOARD to "Read the board", Sounds.DOWN to "Get down", Sounds.BAG to "Take your bag",
         Sounds.LATE to "Train is late", Sounds.ASK to "Was it easy?",
     )
 

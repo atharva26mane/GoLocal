@@ -45,6 +45,7 @@ export function liveText(leg: Leg, e: EvalLeg, live: LiveTrain | undefined, tt: 
   }
   if (live?.told) return `By your station, ${lateText(e.delay)}`;
   const where = live && whereIs(live);
+  if (e.old) return `Last known ${where ? `${where}, ` : ''}${lateText(e.delay)}`;
   return where ? `Now ${where}${withLate ? `, ${lateText(e.delay)}` : ''}` : cap(lateText(e.delay));
 }
 

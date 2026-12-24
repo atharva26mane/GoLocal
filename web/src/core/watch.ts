@@ -11,7 +11,8 @@ import { ifMissed } from './session.ts';
 import { stuckText, wayBack } from './stuck.ts';
 import { neighbours } from './signs.ts';
 import { asksBoard, boardGuess, boardText } from './board.ts';
-import { addDays, daysBetween, isWorkday, weekday } from './time.ts';
+import { stationName } from './stations.ts';
+import { addDays, daysBetween, fmt, isWorkday, weekday } from './time.ts';
 
 const sameTrains = (a: Option, b: Option | null) => !!b && a.legs.map((l) => l.tripId + l.from).join() === b.legs.map((l) => l.tripId + l.from).join();
 
@@ -81,7 +82,7 @@ function offText(date: string, days: Days | undefined): string {
 
 function plainDay(a: WeekArgs, date: string | null, on: string): WatchDay {
   const days = date ? a.days : undefined, o = usualPlan({ tt: a.tt, date: on, settings: a.settings, days });
-  return { date, on: true, dir: 'office', ...(o ? morningOf(o, a.tt, on, a.settings, days) : NO_TRAINS), extra: [], holiday: null, board: boardOf(o, on, a), down: o ? downOf(blankSession(o, on, 0), on, a) : null, ask: !!o, offText: null };
+  return { date, on: true, dir: 'office', ...(o ? morningOf(o, a.tt, on, a.settings, days) : NO_TRAINS), extra: [], holiday: null, board: boardOf(o, on, a), down: o ? downOf(blankSession(o, on, 0), on, a) : null, hops: o ? hopsOf(blankSession(o, on, 0), on, a) : [], ask: !!o, offText: null };
 }
 
 /** The alert for the minute his short train comes in: where can it go now? */
@@ -91,8 +92,18 @@ const boardOf = (o: Option | null, date: string, a: WeekArgs): string | null =>
 /** "Get down": the station, his bag, and where he ends up when he can not get out. By the timetable, Android knows the delay. */
 function downOf(s: Session, date: string, a: WeekArgs): WatchDay['down'] {
   const last = s.option!.legs.at(-1)!, b = wayBack(s, last.tripId, last.to, { tt: a.tt, date, now: 0, settings: a.settings, days: a.days });
-  return { station: last.to, bag: !!s.bag, stuck: b && stuckText(b) };
+  return { station: last.to, bag: !!s.bag?.up && s.bag.trip === last.tripId, stuck: b && stuckText(b) };
 }
+/** "Change at Nerul": every train of the plan that he leaves for another one, except at Panvel and Thane, where he reads the board first. */
+function hopsOf(s: Session, date: string, a: WeekArgs): NonNullable<WatchDay['hops']> {
+  const o = s.option!, stay = s.stay?.option;
+  return o.legs.slice(0, -1).flatMap((l, i) => {
+    if (o.legs[i + 1]!.from !== l.to || l.to === 'PNVL' || l.to === 'TNA' || s.said?.includes(`off:${l.tripId}`)) return [];
+    const b = stay ? null : wayBack(s, l.tripId, l.to, { tt: a.tt, date, now: 0, settings: a.settings, days: a.days });
+    return [{ tripId: l.tripId, stuck: stay ? stayText(stay) : b && stuckText(b), stay: i === 0 && stay ? stayText(stay) : null, stayArr: i === 0 && stay?.legs.length === 1 ? stay.legs[0]!.arr : null }];
+  });
+}
+const stayText = (o: Option): string => { const z = o.legs.at(-1)!; return o.legs.length > 1 ? `Stay in this train to ${stationName(o.legs[0]!.to)}, as before. Then open GoLocal.` : `Stay in this train. It reaches ${stationName(z.to)} too, ${fmt(z.arr)} by the timetable.`; };
 
 const bases = new WeakMap<Timetable, { key: string; days: WatchDay[]; routine: WatchDay }>();
 /** The days as they are without a running trip and without the switch of today. Worked out again only when something changes. */
@@ -121,7 +132,7 @@ function withTrip(base: WatchDay, session: Session, a: WeekArgs): WatchDay {
   if (lastTrip?.session === session && lastTrip.base === base && lastTrip.settings === a.settings) return lastTrip.day;
   const o = session.done ? null : session.option, date = session.date;
   let day: WatchDay;
-  if (!o?.legs.length) day = { ...base, dir: session.dir, ...NO_TRAINS, board: null, down: null, ask: false };
+  if (!o?.legs.length) day = { ...base, dir: session.dir, ...NO_TRAINS, board: null, down: null, hops: [], ask: false };
   else if (session.dir === 'office') day = { ...base, ...morningOf(o, a.tt, date, a.settings, a.days, session) };
   else day = {
     ...base, dir: 'home', legs: o.legs.map((l) => watchLeg(l, a.tt, date)), next: null, sample: lineSample(a.tt, date, session.startedAt), leaveAt: null,
@@ -134,7 +145,11 @@ function withTrip(base: WatchDay, session: Session, a: WeekArgs): WatchDay {
   if (o?.legs.length) {
     // He is out, or he told that he could not: no more "Get down" for this train.
     const last = o.legs.at(-1)!.tripId, out = !!session.said?.some((x) => x === 'there' || x === `off:${last}`) || session.stuck?.tripId === last;
-    day.down = out ? null : downOf(session, date, a); day.ask = !session.out && !session.downs;
+    day.down = out ? null : downOf(session, date, a); day.hops = hopsOf(session, date, a);
+    if (o.gap != null) day.gap = o.gap;
+    // Also in the first train, when he changes on the way.
+    if (session.bag?.up && o.legs.some((l) => l.tripId === session.bag!.trip)) day.bag = session.bag.trip;
+    day.ask = !session.out && !session.downs;
     const said = [...(session.said ?? []), ...(session.seat === 'seat' ? [`seat:${last}`] : [])];
     // Also when it is empty: so Android learns that he took his only answer back.
     day.said = said;

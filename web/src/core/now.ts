@@ -10,9 +10,9 @@ import { wrapNow } from './time.ts';
  * leave: yellow, at home   ways: which way today?   walk: on his way to the station   wait: only his first train
  * look: the board at Panvel or Thane   ride: in the first train, the change is still far   hop: change here, get down now
  * next: the second train, catch it   platform: which one was it (once)   ask: sitting or standing?   stand / near / seat / sit
- * unsure: "Are you in the 7:43?"   down: get down now   stuck: could not   done: got down, walk to office or home
+ * bag: is it on the rack? Right after "Standing", once in every train   unsure: "Are you in the 7:43?"   down: get down now   stuck: could not   done: got down, walk to office or home
  */
-export type ScreenId = 'leave' | 'ways' | 'walk' | 'wait' | 'look' | 'ride' | 'hop' | 'next' | 'platform' | 'unsure' | 'ask' | 'stand' | 'near' | 'seat' | 'sit' | 'down' | 'stuck' | 'done';
+export type ScreenId = 'leave' | 'ways' | 'walk' | 'wait' | 'look' | 'ride' | 'hop' | 'next' | 'platform' | 'unsure' | 'ask' | 'bag' | 'stand' | 'near' | 'seat' | 'sit' | 'down' | 'stuck' | 'done';
 export interface Now {
   id: ScreenId;
   /** the train this screen is about */ leg: number;
@@ -69,6 +69,7 @@ export function screenOf(s: Session, ev: Evaluation, now: number, settings: Sett
   const back = !!s.before?.main;
   if (last > 0 && !back && z.pfDep == null && !s.pf && !s.pfAsked && s.sameTrain !== 'same' && said(`on:${z.tripId}`) && s.seat == null) return show('platform', last);
   if (s.seat == null && !back) return show('ask', last);
+  if (s.seat === 'standing' && !back && s.bag?.trip !== z.tripId) return show('bag', last);
   if (s.seat !== 'seat') return show(nextStop && pattern?.ready && pattern.best?.at === nextStop.code && nextStop.code !== z.to && !said(`near:${nextStop.code}`) ? 'near' : 'stand', last);
   if (s.seatAt && s.seatAt !== z.from && !s.seatOk) {
     const got = stops.findIndex((x) => x.code === s.seatAt);

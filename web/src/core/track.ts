@@ -45,12 +45,14 @@ export function trackOf(a: { session: Session; option: Option; ev: Evaluation; t
   const from = stops.findIndex((s) => s.code === leg.from), to = stops.findIndex((s) => s.code === leg.to), end = stops.length - 1;
   const together = stage === 'ride1' || stage === 'ride2' || stage === 'stay', shift = leg.dep - stops[from]!.dep;
 
-  const seen = e.source === 'live' ? seenAt(stops, a.live, leg.tripId) : null;
+  const told = e.source === 'live' ? seenAt(stops, a.live, leg.tripId) : null, seen = e.old ? null : told;
   let pos: number;
   if (seen != null) pos = Math.max(0, seen);
   else {
     pos = 0;
     stops.forEach((s, k) => { if (s.arr + shift + e.delay <= t) pos = t > s.dep + shift + e.delay && k < end ? k + 0.5 : k; });
+    // The clock goes on from the last report, never back behind it.
+    if (told != null) pos = Math.max(pos, told);
   }
   // He is on it, so it is not before his station, and until he gets down not behind the next one.
   if (together) pos = Math.min(Math.max(pos, from), to);

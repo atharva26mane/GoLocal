@@ -1,6 +1,7 @@
 /** All his ways with the time he gets there, and what happens when he misses the first train. A tap takes it. */
 import { effectiveDelay, evaluate, fmt, stationName, wayName, wayOf, type Option, type Way } from '../../core/index.ts';
-import { pickWay, waysOf } from '../../state/now.ts';
+import { openPage } from '../../state/actions.ts';
+import { pickWay, quickerOf, waysOf } from '../../state/now.ts';
 import { choicesOf, ctxOf, prefs, tripOf, useApp, type State } from '../../state/store.ts';
 import { cx } from '../kit.tsx';
 import { WayLine } from '../parts.tsx';
@@ -41,6 +42,7 @@ export function TrainsTab({ onClose }: { onClose: () => void }) {
       </ul>
       {later.length > 0 && <><h3 className="m-sub">Other trains</h3><ul className="rows laters">{later.map((o) => <WayLine key={o.id} o={o} settings={p} full onTake={take!} />)}</ul></>}
       {ways.length > 0 && !take && <p className="m-note">{dir === 'home' ? 'To take one, tap “I’m leaving” first.' : 'Your next trip starts by itself.'}</p>}
+      {!!quickerOf(s) && <button type="button" className="btn solid quickbtn" onClick={() => { onClose(); openPage({ name: 'quicker' }); }}>Go quicker</button>}
       {!ways.length && <p className="m-note">{sits ? 'Got down already, or in another train? Tap Help.' : 'When the next trip starts, your ways stand here.'}</p>}
     </>
   );

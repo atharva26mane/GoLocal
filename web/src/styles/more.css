@@ -72,7 +72,10 @@
 
 /* help */
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .tile { min-height: 58px; padding: 6px 10px; border-radius: 15px; background: var(--m-card); color: var(--m-ink); display: flex; align-items: center; gap: 10px; font-size: 1rem; line-height: 1.1875rem; font-weight: 700; transition: transform .12s var(--ease); } .tile span { min-width: 0; overflow-wrap: break-word; }
+.stoptrip { width: 100%; min-height: 58px; margin: 6px 0 12px; padding: 8px 14px; border-radius: 15px; background: #d4083c; color: #fff; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 1.125rem; line-height: 1.375rem; font-weight: 800; transition: transform .12s var(--ease); }
+.stoptrip:active { transform: scale(.985); opacity: .88; }
 .more-body.help .testbar { margin: 0 0 12px; border-radius: 15px; padding: 8px 8px 8px 14px; gap: 8px; }
 .problem { --p: #06283a; --pi: #ffffff; flex: 1 0 auto !important; display: flex; flex-direction: column; border-radius: 20px; padding: 18px 16px 16px; background: #a8e4ff; color: #06283a; }
 .problem h2 { font-size: min(4.5rem, 19vw); line-height: .95; font-weight: 900; font-stretch: 68%; letter-spacing: -.01em; } .problem.ac h2 { font-size: min(7rem, 30vw); }
@@ -101,3 +104,5 @@
 .pagebody { margin: 0 16px; } .pagebody .btn.wide { margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) { .linemap .mytrain { transition: none; } }
 @media (max-width: 374px) { .more-body, .more-top { padding-left: 14px; padding-right: 14px; } .tile { padding: 6px 8px; gap: 8px; } .standgrid { border-spacing: 4px; } }
+
+.quickbtn { width: 100%; margin: 14px 0 4px; }

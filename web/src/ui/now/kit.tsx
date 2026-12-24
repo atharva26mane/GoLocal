@@ -2,7 +2,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { fmt, stationName, type StationCode } from '../../core/index.ts';
 import { openSheet } from '../../state/actions.ts';
-import { useApp } from '../../state/store.ts';
+import { goBack } from '../../state/nav.ts';
+import { tripOf, useApp } from '../../state/store.ts';
 import { SCENES, type Scene as SceneName } from '../../scenes/index.ts';
 import { cx } from '../kit.tsx';
 
@@ -69,34 +70,42 @@ export function StationScene({ code, dusk }: { code: StationCode; dusk: boolean 
   return name ? <Scene name={name} /> : <Signed code={code} dusk={dusk} />;
 }
 
+/** This screen lies on top of the main screen: it has an arrow that leads back. */
+export const OnTop = createContext(false);
+const Up = ({ light }: { light: boolean }) => (
+  <button type="button" className={cx('tchip', 'up', light && 'light')} aria-label="Back to the main screen" onClick={goBack}>
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.200" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+  </button>
+);
 /** "Panvel 7:28". Tapping does nothing: it only says where he is. */
-export const Chip = ({ children, time, light }: { children: ReactNode; time?: string; light?: boolean }) => <span className={cx('tchip', light && 'light')}>{children}{time && <span className="num">{time}</span>}</span>;
+export const Chip = ({ children, time, light }: { children: ReactNode; time?: string; light?: boolean }) => <span className={cx('tchip', 'here', light && 'light')}><span>{children}</span>{time && <span className="num">{time}</span>}</span>;
 
 export const openMore = (tab?: 'map' | 'trains' | 'crowd' | 'help') => openSheet({ name: 'more', ...(tab ? { tab } : {}) });
 /** The whole screen: picture, chips, panel. `pic` left out: the colour fills everything. */
 export function Frame({ tone, pic, place, more = true, chip, className, children }: { tone: Tone; pic?: ReactNode; place: string; more?: boolean; chip?: ReactNode; className?: string; children: ReactNode }) {
-  const now = useApp((s) => s.now), offline = useOffline(), light = tone === 'white';
+  const now = useApp((s) => s.now), offline = useOffline(), last = useApp((s) => offline && !!tripOf(s)?.ev.legs.some((l) => l.old && l.delay > 0)), light = tone === 'white', onTop = useContext(OnTop);
   // The colour of the screen before lies under the new one while that grows.
   const [was] = useState(before);
   useEffect(() => { before = tone; }, [tone]);
   return (
-    <div className={cx('tp', className, was && `was-${was}`)}>
+    <div className={cx('tp', className, was && `was-${was}`, offline && !pic && 'nonet')}>
       {pic && <div className="ph" aria-hidden="true">{pic}</div>}
       <Panel tone={tone} full={!pic}>{children}</Panel>
       <div className="chips">
+        {onTop && <Up light={light} />}
         {chip ?? <Chip time={fmt(now)} light={light}>{place}</Chip>}
         <span className="gap" />
         {more && <button type="button" className={cx('tchip', light && 'light')} onClick={() => openMore()}>More</button>}
-        {offline && <span className={cx('tchip', 'net', light && 'light')}>No net, by the clock</span>}
+        {offline && <span className={cx('tchip', 'net', light && 'light')}>{last ? 'No net, last known time' : 'No net, by the clock'}</span>}
       </div>
     </div>
   );
 }
 const net = (fn: () => void) => { window.addEventListener('online', fn); window.addEventListener('offline', fn); return () => { window.removeEventListener('online', fn); window.removeEventListener('offline', fn); }; };
-/** The phone says so, or every question to the live site of the last round got no answer. */
+/** The phone says so, or the last question about one of his trains got no answer. */
 export function useOffline(): boolean {
   const phone = useSyncExternalStore(net, () => !navigator.onLine);
-  const dead = useApp((s) => { const l = s.session?.option?.legs.map((x) => s.live[x.tripId]).filter((x) => x && !x.told) ?? []; return !s.test && l.length > 0 && l.every((x) => !x!.ok && x!.reason === 'offline'); });
+  const dead = useApp((s) => { const l = s.session?.option?.legs.map((x) => s.live[x.tripId]).filter((x) => x && !x.told) ?? []; const x = l.sort((a, b) => b!.fetchedAt - a!.fetchedAt)[0]; return !s.test && !!x && (x.ok ? x.miss : x.reason) === 'offline'; });
   return phone || dead;
 }
 

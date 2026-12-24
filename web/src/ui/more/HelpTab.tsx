@@ -2,7 +2,8 @@
 import { useState, type ReactNode } from 'react';
 import { fmt, lineText, mapsUrl, stationName, type Leg, type Settings, type StationCode } from '../../core/index.ts';
 import { native } from '../../bridge.ts';
-import { boardChanged, goTab, missed, openAboard, openPage, openSheet, setSchedule } from '../../state/actions.ts';
+import { boardChanged, missed, openAboard, openPage, openSheet, setSchedule } from '../../state/actions.ts';
+import { goTab, onTheWay, stopTrip, useBack } from '../../state/nav.ts';
 import { news } from '../../state/live.ts';
 import { endsAt, isAC, nowOf, platformIsNow } from '../../state/now.ts';
 import { getState, isOn, lineNow, tripOf, useApp, type State, type Trip } from '../../state/store.ts';
@@ -37,7 +38,9 @@ export function HelpTab({ onClose }: { onClose: () => void }) {
   const i = trip ? Math.min(nowOf(s, trip).leg, trip.option.legs.length - 1) : 0, leg: Leg | undefined = trip?.option.legs[i], rides = trip?.stage === 'ride1' || trip?.stage === 'ride2' || trip?.stage === 'stay';
   const last = trip?.option.legs.at(-1);
   const early = trip ? endStations(s, trip, i, rides) : [];
-  const back = () => setView('list'), then = (f: () => void) => () => { onClose(); f(); };
+  const back = () => setView('list');
+  useBack(view !== 'list', back);
+  const then = (f: () => void) => () => { onClose(); f(); };
   const train = leg && trip ? `the ${fmt(leg.dep)} to ${towards(leg, trip.option.dir)}` : '';
 
   if (view === 'ac' && leg) return (
@@ -74,7 +77,6 @@ export function HelpTab({ onClose }: { onClose: () => void }) {
       </Problem>
     );
   }
-  const wrong = t?.phase === 'ride1' || t?.phase === 'change' || t?.phase === 'ride2';
   return (
     <>
       {s.test && <TestBar />}
@@ -88,11 +90,12 @@ export function HelpTab({ onClose }: { onClose: () => void }) {
             <Tile icon="stop" name="Line stopped" onClick={() => setView('stopped')} />
             <Tile icon="miss" name="I missed it" onClick={then(missed)} />
             {leg === last && trip.session.sameTrain === 'same' && s.now <= trip.ev.legs[i]!.dep + 2 && <Tile icon="line" name="The board changed" onClick={then(() => boardChanged(leg.from))} />}
-            {wrong && !s.session?.needChoice && <Tile icon="man" name="Not on this train" onClick={then(() => openSheet({ name: 'notOnTrain' }))} />}
             <Tile icon="train" name="I’m in another train" onClick={then(() => openAboard(home ? 'home' : 'office'))} />
+            <Tile icon="man" name="I’m somewhere else" onClick={then(() => openSheet({ name: 'notOnTrain' }))} />
           </div>
         </>
       )}
+      {runs && onTheWay(s) && <button type="button" className="stoptrip" onClick={stopTrip}><Icon name="close" size={24} />Stop trip</button>}
       <h2 className="m-head">{trip ? 'More help' : 'Help'}</h2>
       <div className="tiles">
         {runs && <Tile icon="tell" name="Tell someone" onClick={then(() => openSheet({ name: 'tell' }))} />}

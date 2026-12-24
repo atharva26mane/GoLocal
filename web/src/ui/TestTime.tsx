@@ -1,7 +1,7 @@
 /** Test mode: pretends another day and time. Nothing from it is saved. */
 import { useState } from 'react';
 import { fmt, HOLIDAYS, isOnDay, localDate, parseHM } from '../core/index.ts';
-import { goBack } from '../state/actions.ts';
+import { goBack } from '../state/nav.ts';
 import { addDays, changeTest, clockMs, getState, startTest, stopTest, useApp, type Show } from '../state/store.ts';
 import { Seg, Title } from './kit.tsx';
 import { shortDate } from './text.ts';
@@ -57,7 +57,7 @@ export function TestTime() {
           <Seg even label="My first train is" value={late} onChange={setLate} options={[{ v: 0, n: 'On time' }, { v: 8, n: '8 min late' }, { v: 15, n: '15 min late' }]} /></div>
         <button type="submit" className="btn solid" disabled={!ok}>Start</button>
       </form>
-      {!real && <div className="pagebtn below"><button type="button" className="btn line" onClick={stopTest}>Stop the test</button></div>}
+      {!real && <div className="pagebtn below"><button type="button" className="btn line" onClick={stopTest}>End the test</button></div>}
     </>
   );
 }
@@ -69,7 +69,7 @@ export function TestBar() {
     <div className="testbar" role="region" aria-label="Test mode">
       <div><b className="num">Test: {shortDate(date)}, {fmt(now)}</b><br />Nothing is saved</div>
       <button type="button" className="soft" aria-label="Go 5 minutes ahead" onClick={() => changeTest({ offset: clockMs(test) + 5 * HMS - Date.now() })}>+5 min</button>
-      <button type="button" onClick={stopTest}>Stop</button>
+      <button type="button" onClick={stopTest}>End test</button>
     </div>
   );
 }

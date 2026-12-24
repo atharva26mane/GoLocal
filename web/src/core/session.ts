@@ -9,6 +9,7 @@ import { findRun, legOf, serves } from './runs.ts';
 import { hasSaid, leaveTime, phase } from './steps.ts';
 import { notesOf } from './notes.ts';
 import { wayBack } from './stuck.ts';
+import { fallBack } from './quicker.ts';
 import { DAY, daysBetween, wrapNow } from './time.ts';
 
 /** In the evening the way with a seat comes first, unless it is slower than this (rule 8). */
@@ -67,7 +68,7 @@ export function chooseOption(s: Session, option: Option, now?: number): Session 
   return next;
 }
 /** What he told about the long train belongs to that train only. */
-export function forget(s: Session) { s.seat = null; s.sameTrain = null; delete s.crowd; delete s.seatAt; delete s.seatT; delete s.seatTap; delete s.out; delete s.became; delete s.pf; delete s.pfAsked; delete s.seatOk; delete s.downs; }
+export function forget(s: Session) { s.seat = null; delete s.lost; s.sameTrain = null; delete s.crowd; delete s.seatAt; delete s.seatT; delete s.seatTap; delete s.out; delete s.became; delete s.pf; delete s.pfAsked; delete s.seatOk; delete s.downs; }
 export const lastLeg = (o: Option): Leg => o.legs[o.legs.length - 1]!;
 
 /** which leg he means with "Missed it" */
@@ -200,6 +201,7 @@ function refresh(o: Option, c: Ctx): { option: Option; gone: number } {
   };
 }
 
+const said = (s: Session, what: 'on' | 'off', i: number) => !!s.option?.legs[i] && hasSaid(s, `${what}:${s.option.legs[i]!.tripId}`);
 const delaysSeen = (s: Session, option: Option, legs: Evaluation['legs']): Record<string, number> | null => {
   const delays = { ...s.delays };
   option.legs.forEach((l, i) => { const x = legs[i]!; if (x.source !== 'none') delays[l.tripId] = x.delay; });
@@ -264,7 +266,13 @@ export function tick(s: Session, ctx: Ctx): Session {
   }
   const cur = option === s.option ? s : { ...s, option };
   const { e, p } = see(cur, c);
+  // He wanted to go quicker, and now that train is too early or too late: his own train brings him there, so he stays in it.
+  const own = (p === 'ride1' || p === 'change') && fallBack(cur, e.broken || gone === 1);
+  if (own) return tick(own, ctx);
   const patch: Partial<Session> = {};
+  // Out of that train, or in the other one: no way back to the old plan.
+  if (s.stay && (p === 'walk' || p === 'done' || said(s, 'off', 0) || said(s, 'on', 1))) patch.stay = undefined;
+  if (s.lost && (p === 'walk' || p === 'done')) patch.lost = undefined;
 
   const delays = delaysSeen(s, option, e.legs);
   if (delays) patch.delays = delays;

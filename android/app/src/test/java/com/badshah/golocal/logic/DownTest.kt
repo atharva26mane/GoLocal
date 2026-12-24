@@ -246,12 +246,14 @@ class DownTest {
     @Test
     fun anAnswerInTheAppEndsTheAlert() {
         val now = at(8, 30)
-        assertEquals("nothing said: it stays", emptyList<String>(), engine().settled(now, riding))
-        assertEquals(listOf("left"), engine(day.copy(date = wed, said = setOf("left"))).settled(at(7, 11), riding))
-        assertEquals(listOf("left", "thane"), engine(day.copy(date = wed, said = setOf("on:" + main.tripId))).settled(at(7, 28), riding))
-        assertEquals(listOf("left", "thane", "off"), engine(day.copy(date = wed, said = setOf("off:" + main.tripId))).settled(now, riding))
-        assertEquals("he could not", listOf("off"), engine(day.copy(date = wed, down = null)).settled(now, riding))
-        assertEquals("he is there", listOf("left", "thane", "off"), engine(day.copy(date = wed, legs = emptyList())).settled(now, riding))
+        // The change and the bag have their own tests.
+        fun WatchEngine.done(t: LocalDateTime) = settled(t, riding) - listOf(Tap.HOP, Tap.BAG)
+        assertEquals("nothing said: it stays", emptyList<String>(), engine().done(now))
+        assertEquals(listOf("left"), engine(day.copy(date = wed, said = setOf("left"))).done(at(7, 11)))
+        assertEquals(listOf("left", "thane"), engine(day.copy(date = wed, said = setOf("on:" + main.tripId))).done(at(7, 28)))
+        assertEquals(listOf("left", "thane", "off"), engine(day.copy(date = wed, said = setOf("off:" + main.tripId))).done(now))
+        assertEquals("he could not", listOf("off"), engine(day.copy(date = wed, down = null)).done(now))
+        assertEquals("he is there", listOf("left", "thane", "off"), engine(day.copy(date = wed, legs = emptyList())).done(now))
     }
 
     @Test

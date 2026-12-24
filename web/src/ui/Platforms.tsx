@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { fmt, sideTrain, stationName, usualPlan, type Leg, type StationCode } from '../core/index.ts';
-import { goBack } from '../state/actions.ts';
+import { goBack } from '../state/nav.ts';
 import { backupsOf, choicesOf, prefs, tripOf, useApp, type State } from '../state/store.ts';
 import { Title } from './kit.tsx';
 import { PLACES, platformsOf, type Pf } from './platforms.ts';

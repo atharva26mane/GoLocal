@@ -2,6 +2,7 @@
 import type { Session, StationCode, Stuck } from './types.ts';
 import type { Ctx } from './params.ts';
 import { effectiveDelay } from './delays.ts';
+import { stayOn } from './quicker.ts';
 import { finder } from './options.ts';
 import { findRun } from './runs.ts';
 import { clock, out, planFrom, see } from './session.ts';
@@ -26,6 +27,8 @@ export function wayBack(s: Session, tripId: string, at: StationCode, c: Ctx): St
 /** "Could not": keeps the trip, sets `stuck` and `overshot`. The same session when he is in no train. */
 export function couldNot(s: Session, ctx: Ctx): Session {
   if (!s.option || s.done || s.stuck) return s;
+  // He wanted to change to be there earlier. This train goes there too, so it is no trouble at all.
+  if (s.stay && !s.said?.includes(`off:${s.option.legs[0]!.tripId}`) && !s.said?.includes(`on:${s.option.legs[1]?.tripId}`)) return stayOn(s);
   const c = clock(s, ctx), leg = s.option.legs[legNow(s, see(s, c).p)], stuck = leg && wayBack(s, leg.tripId, leg.to, c);
   return stuck ? { ...s, needChoice: null, stuck, overshot: { at: leg.to, tripId: leg.tripId } } : s;
 }

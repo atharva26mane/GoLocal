@@ -1,6 +1,7 @@
 /** "I'm in a train": he knows his last or next station, the app finds the trains that fit and he says which one it is. */
 import { fmt, guessTrains, stationName, wayStations, type Dir, type Guess, type Where } from '../core/index.ts';
-import { board, goBack, setAboard } from '../state/actions.ts';
+import { board, setAboard } from '../state/actions.ts';
+import { goBack } from '../state/nav.ts';
 import { ctxOf, useApp } from '../state/store.ts';
 import { Card, Line, Seg, Title } from './kit.tsx';
 import { lateText, placeName, reachOf, whereIs } from './text.ts';
@@ -15,8 +16,8 @@ export function Aboard({ dir, where, station }: { dir: Dir; where: Where; statio
       <Title title="I’m in a train" sub={station ? `${where === 'last' ? 'Last' : 'Next'} station ${name}` : 'Tap a station and I’ll find your train'} onBack={goBack} />
       {!station ? (
         <>
-          <div className="pad"><Seg<Dir> even label="Where to" value={dir} options={[{ v: 'home', n: 'Going home' }, { v: 'office', n: 'To office' }]} onChange={(v) => setAboard({ dir: v })} /></div>
-          <div className="pad"><Seg<Where> even label="Which station" value={where} options={[{ v: 'last', n: 'Last station' }, { v: 'next', n: 'Next station' }]} onChange={(v) => setAboard({ where: v })} /></div>
+          <div className="pad"><Seg<Dir> label="Where to" value={dir} options={[{ v: 'home', n: 'Going home' }, { v: 'office', n: 'To office' }]} onChange={(v) => setAboard({ dir: v })} /></div>
+          <div className="pad"><Seg<Where> label="Which station" value={where} options={[{ v: 'last', n: 'Last station' }, { v: 'next', n: 'Next station' }]} onChange={(v) => setAboard({ where: v })} /></div>
           <div className="stations" role="group" aria-label={where === 'last' ? 'Last station' : 'Next station'}>
             {list.map((c) => <button key={c} type="button" onClick={() => setAboard({ station: c })}>{stationName(c)}</button>)}
           </div>

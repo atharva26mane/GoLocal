@@ -1,7 +1,7 @@
 /** "Which train has a seat?" and his crowd record. Only what his own trips say. */
 import '../styles/more.css';
 import { bestMorning, crowdGrid, eveningOptions, fmt, forecast, lessons, MIN_TRIPS, morningOptions, stationName, usualPlan, type Forecast, type Option } from '../core/index.ts';
-import { goBack } from '../state/actions.ts';
+import { goBack } from '../state/nav.ts';
 import { ctxOf, useApp, type State } from '../state/store.ts';
 import { cx, Title } from './kit.tsx';
 import { CROWD, crowdName } from './parts.tsx';

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import '../styles/more.css';
 import { fmt, localDate, mapsUrl, passText, stationName, usualPlan, type AlertId, type Backup, type Settings as Prefs, type Sound, type Wake } from '../core/index.ts';
 import { isAndroid, native } from '../bridge.ts';
-import { closeSheet, goBack, installUpdate, lookForUpdate, openPage, openSheet, pickBackup, restore, saveBackup, say, setPass, setSetting, updateTimetable } from '../state/actions.ts';
+import { closeSheet, installUpdate, lookForUpdate, openPage, openSheet, pickBackup, restore, saveBackup, say, setPass, setSetting, updateTimetable } from '../state/actions.ts';
+import { goBack } from '../state/nav.ts';
 import { LIMITS, readWakes } from '../state/saved.ts';
 import { prefs, getState, newVersion, passOf, useApp, type SettingsPage, type State } from '../state/store.ts';
 import { marksAhead } from './Days.tsx';
@@ -21,8 +22,8 @@ const startOf = (s: State) => Math.max(s.settings.wakeBeforeMin, s.settings.leav
 const errorText = (e: string) => (e === 'offline' || e === 'timeout' ? 'No internet' : e === 'data' ? 'The new timetable looked wrong, so the old one stays' : 'The site did not answer');
 const edit = (name: 'leaveLeadMin' | 'officeBy' | 'digToOfficeMin' | 'homeWalkMin' | 'changeMin' | 'wakeBeforeMin' | 'morningUntil' | 'officePlace' | 'pass') => () => openSheet({ name });
 const open = (name: SettingsPage | 'days' | 'live' | 'test' | 'changes') => () => openPage({ name });
-const Row = ({ label, value, onClick, sub, long }: { label: string; value: string; onClick: () => void; sub?: string; long?: boolean }) => (
-  <li><button type="button" className="srow" onClick={onClick}><span>{label}{sub && <small>{sub}</small>}</span><span className={`v${long ? ' long' : ''}`}>{value}</span></button></li>
+const Row = ({ label, value, onClick, sub }: { label: string; value: string; onClick: () => void; sub?: string }) => (
+  <li><button type="button" className="srow" onClick={onClick}><span>{label}{sub && <small>{sub}</small>}</span><span className="v">{value}</span></button></li>
 );
 const Fact = ({ label, value, sub }: { label: string; value: string; sub?: string }) => <li><div className="srow"><span>{label}{sub && <small>{sub}</small>}</span><span className="v plain">{value}</span></div></li>;
 const Perm = ({ label, sub, good, which }: { label: string; sub: string; good: boolean; which: 'notifications' | 'exactAlarms' | 'battery' }) => (
@@ -46,26 +47,26 @@ export function Settings() {
 
       <h2 className="sec">Your day</h2>
       <ul className="group">
-        <NavRow label="Days" sub="Leave, holidays, office time" value={marks ? `${marks} marked` : undefined} onClick={open('days')} />
-        <NavRow label="When GoLocal works" sub={`Mornings ${fmt(firstDep(s) - startOf(s))} to ${fmt(p.morningUntil)}`} onClick={open('works')} />
-        <NavRow label="Alerts" sub={p.alerts ? `Leave home at ${fmt(firstDep(s) - p.leaveLeadMin)}` : 'Off'} value={broken ? 'Fix' : undefined} warn onClick={open('alerts')} />
-        <NavRow label="My rules" sub={`Reach office by ${fmt(p.officeBy)}`} onClick={open('rules')} />
+        <NavRow icon="days" label="Days" sub="Leave, holidays, office time" value={marks ? `${marks} marked` : undefined} onClick={open('days')} />
+        <NavRow icon="clock" tone="yellow" label="When GoLocal works" sub={`Mornings ${fmt(firstDep(s) - startOf(s))} to ${fmt(p.morningUntil)}`} onClick={open('works')} />
+        <NavRow icon="bell" tone="red" label="Alerts" sub={p.alerts ? `Leave home at ${fmt(firstDep(s) - p.leaveLeadMin)}` : 'Off'} value={broken ? 'Fix' : undefined} warn onClick={open('alerts')} />
+        <NavRow icon="gear" tone="purple" label="My rules" sub={`Reach office by ${fmt(p.officeBy)}`} onClick={open('rules')} />
       </ul>
 
       <h2 className="sec">On the way</h2>
       <ul className="group">
-        <NavRow label="Location" sub="Notice when I miss a train" value={noPlace ? 'Fix' : LOCATION[p.location]} warn={noPlace} onClick={open('location')} />
-        <NavRow label="Messages" sub="Office, home and a friend" value={numbers ? `${numbers} of 3` : undefined} onClick={open('messages')} />
-        <NavRow label="Train pass" sub="Valid until" value={p.passUntil ? fullDate(p.passUntil) : 'Not set'} warn={ended} onClick={edit('pass')} />
+        <NavRow icon="pin" tone="green" label="Location" sub="Notice when I miss a train" value={noPlace ? 'Fix' : LOCATION[p.location]} warn={noPlace} onClick={open('location')} />
+        <NavRow icon="tell" tone="orange" label="Messages" sub="Office, home and a friend" value={numbers ? `${numbers} of 3` : undefined} onClick={open('messages')} />
+        <NavRow icon="ticket" tone="navy" label="Train pass" sub="Valid until" value={p.passUntil ? fullDate(p.passUntil) : 'Not set'} warn={ended} onClick={edit('pass')} />
       </ul>
 
       <h2 className="sec">The app</h2>
       <ul className="group">
-        <NavRow label="Timetable" sub={sync.error ? errorText(sync.error) : `From ${when(s.tt.fetchedAt)?.date ?? 'the app'}`} onClick={open('timetable')} />
-        <NavRow label="Backup" sub="Save trips and settings" onClick={open('backup')} />
-        <NavRow label="App update" sub={isAndroid() ? `This is ${native().version()}` : undefined} value={ready ? `${ready.versionName} is ready` : undefined} onClick={open('update')} />
-        <NavRow label="Battery" sub="When GoLocal woke up" onClick={open('battery')} />
-        <NavRow label="Check the app" sub="Live trains, other times, test alert" onClick={open('check')} />
+        <NavRow icon="table" label="Timetable" sub={sync.error ? errorText(sync.error) : `From ${when(s.tt.fetchedAt)?.date ?? 'the app'}`} onClick={open('timetable')} />
+        <NavRow icon="save" tone="green" label="Backup" sub="Save trips and settings" onClick={open('backup')} />
+        <NavRow icon="update" tone="purple" label="App update" sub={isAndroid() ? `This is ${native().version()}` : undefined} value={ready ? `${ready.versionName} is ready` : undefined} onClick={open('update')} />
+        <NavRow icon="battery" tone="yellow" label="Battery" sub="When GoLocal woke up" onClick={open('battery')} />
+        <NavRow icon="check" tone="orange" label="Check the app" sub="Live trains, other times, test alert" onClick={open('check')} />
       </ul>
     </>
   );
@@ -100,6 +101,7 @@ const sendTest = (id?: AlertId) => {
 const SOUNDS: { v: Sound; n: string }[] = [{ v: 'ring', n: 'Ring' }, { v: 'vibrate', n: 'Vibrate' }, { v: 'silent', n: 'Silent' }];
 const CALLS: { id: AlertId; name: string; colour: string; sub: (s: State) => string }[] = [
   { id: 'down', name: 'Get down', colour: '#d4083c', sub: () => 'Minutes before your station' },
+  { id: 'bag', name: 'Take your bag', colour: '#e9a400', sub: () => '5 min before you get down, if it is on the rack' },
   { id: 'leave', name: 'Leave home', colour: '#ffd21f', sub: (s) => fmt(firstDep(s) - s.settings.leaveLeadMin) },
   { id: 'board', name: 'Read the board', colour: '#8a55f0', sub: () => 'When you reach the change' },
   { id: 'late', name: 'Your train is late', colour: '#ff7a1a', sub: (s) => `When it is ${s.settings.lateAlertMin} min or more` },
@@ -131,7 +133,7 @@ export function AlertsPage() {
   return (
     <>
       <Title title="Alerts" onBack={goBack} />
-      <ul className="group"><SwitchRow label="Alerts" sub={p.alerts ? undefined : 'Off. Nothing calls you'} on={p.alerts} onChange={(v) => setSetting('alerts', v)} /></ul>
+      <ul className="group"><SwitchRow label="All alerts" sub={p.alerts ? 'On' : 'Off. Nothing calls you'} on={p.alerts} onChange={(v) => setSetting('alerts', v)} /></ul>
       {broken && allowed}
       <h2 className="calls-title">How should it call you?</h2>
       <div className={`calls${p.alerts ? '' : ' quiet'}`}>
@@ -173,7 +175,7 @@ export function RulesPage() {
         <Row label="Digha Gaon to office" value={mins(p.digToOfficeMin)} onClick={edit('digToOfficeMin')} />
         <Row label="Khandeshwar to home" value={mins(p.homeWalkMin)} onClick={edit('homeWalkMin')} />
         <Row label="Time needed to change trains" value={mins(p.changeMin)} onClick={edit('changeMin')} />
-        <Row label="Office place" value={p.officePlace} onClick={edit('officePlace')} sub="For Google Maps" long />
+        <Row label="Office place" value="Change" onClick={edit('officePlace')} sub={p.officePlace} />
       </ul>
       <p className="note">Another office time for one day only? Set it in Days.</p>
       <ul className="group gap"><NavRow label="Days" onClick={open('days')} /></ul>
@@ -339,8 +341,8 @@ export function CheckPage() {
     <>
       <Title title="Check the app" onBack={goBack} />
       <ul className="group">
-        <NavRow label="Check live trains" sub="Trains running now" onClick={open('live')} />
-        <NavRow label="Try another time" sub="See any screen without waiting" onClick={open('test')} />
+        <NavRow icon="train" label="Check live trains" sub="Trains running now" onClick={open('live')} />
+        <NavRow icon="clock" tone="yellow" label="Try another time" sub="See any screen without waiting" onClick={open('test')} />
         <Row label="Send a test alert" value="Send" onClick={() => sendTest()} />
       </ul>
     </>

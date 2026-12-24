@@ -24,6 +24,24 @@ class EngineTest {
 
     // ---- leave home ----
 
+    /** "Stop trip" at 7:30: silence, and when he starts again it is a new trip that can ring. */
+    @Test
+    fun aStoppedTripIsForgotten() {
+        val e = Kit.engine()
+        val busy = AlertState(
+            wed, leaveDone = true, lastCallDone = true, answered = true, boardDone = Kit.first.tripId, stepGone = "office", stepShown = "office|WAIT 7:23", asleep = "x",
+            said = setOf("left", "on:${Kit.first.tripId}"), downDone = Kit.main.tripId, askDone = Kit.main.tripId, downLooks = 2, lastCheck = 445, healthSaid = wed, quietUntil = 7L,
+        )
+        val s = e.forgotten(Kit.at(7, 30), busy)
+        assertEquals("like a new day, but the site stays left alone and its trouble is not told twice", AlertState(wed, quietUntil = 7L, healthSaid = wed), s)
+        // No trains in the plan of today: nothing wakes the phone any more until tomorrow.
+        val stopped = Kit.engine(Kit.week.copy(days = listOf(Kit.morning.copy(date = wed, legs = emptyList(), leaveAt = null))))
+        val alarms = stopped.alarms(Kit.at(7, 30), Kit.ms(Kit.at(7, 30)), s, Kit.at(6, 10), false)
+        assertTrue("$alarms", listOfNotNull(alarms.leave, alarms.check).all { it.toLocalDate() > wed })
+        // Started again before the train goes: "Leave home now" comes once more.
+        assertEquals(listOf("Leave home now"), e.speak(Kit.at(7, 10), e.forgotten(Kit.at(7, 5), busy)).alerts.map { it.title })
+    }
+
     @Test
     fun leaveAlertRingsAtTenPastSeven() {
         val e = engine()
@@ -257,8 +275,9 @@ class EngineTest {
         assertEquals(
             listOf("Your 7:23 is 15 min late / You still catch the 7:43 at Panvel.", "Your 7:43 is 12 min late / You reach Digha Gaon at 8:43."), words(both),
         )
-        assertEquals("said 3 minutes ago is fresh enough", emptyList<String>(), words(e.round(at(7, 14), both.state, first to 16)))
-        assertEquals("10 minutes ago is not", "Your 7:23 is 16 min late / You would miss the 7:43. Tap to choose another way.", words(e.round(at(7, 21), both.state, first to 16)).single())
+        assertEquals("said 3 minutes ago", emptyList<String>(), words(e.round(at(7, 14), both.state, first to 16)))
+        assertEquals("10 minutes ago: a late train does not get faster without news", emptyList<String>(), words(e.round(at(7, 21), both.state, first to 16)))
+        assertEquals("news that it has caught up", "Your 7:23 is 16 min late / You would miss the 7:43. Tap to choose another way.", words(e.round(at(7, 21), both.state, first to 16, main to 0)).single())
     }
 
     // ---- line ----
@@ -458,7 +477,7 @@ class EngineTest {
         val s = AlertState(
             wed, true, true, true, "a", 441, 2, true, "Harbour line 12 min late", mapOf("a" to 5), setOf("a"), mapOf("a" to AlertState.Seen(5, 9L)),
             setOf("b"), setOf("c"), setOf("d"), "KLMG", "office:a+b", "home", "office|x", 77L, wed.minusDays(1),
-            setOf("left", "on:a"), "b", "b", 503, 1, "office|y",
+            setOf("left", "on:a"), "b", setOf("a"), "a NEU", "a", "b", 503, 1, "b", "office|y",
         )
         assertEquals(s, AlertState.parse(s.toJson(), wed))
         assertEquals(AlertState(wed.plusDays(1), quietUntil = 77L, healthSaid = wed.minusDays(1), widgetShown = "office|y"), AlertState.parse(s.toJson(), wed.plusDays(1)))

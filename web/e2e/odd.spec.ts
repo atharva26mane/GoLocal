@@ -44,6 +44,8 @@ test('a double tap presses only what he saw', async ({ page }) => {
   await twice(/^Yes, Thane/);
   await screen(page, 'ask');
   await twice(/^STANDING/);
+  await screen(page, 'bag');
+  await twice('Yes, on the rack');
   await screen(page, 'stand');
   await until(page, '8:29');
   await twice('Could not'); // the second tap does not say that he is out already
@@ -85,7 +87,7 @@ test('schedule off and on in the middle of a trip', async ({ page }) => {
   await until(page, '7:50');
   await btn(page, 'Start today').click();
   await more(page, 'Help');
-  await btn(page, 'Not on this train').click();
+  await btn(page, 'I’m somewhere else').click();
   // A question about a train he has left closes by itself, so the back button works at the first press.
   await until(page, '8:42');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -288,7 +290,7 @@ test('test mode: every row, a second late test, and the live reports go on after
   await go(page, 'Direct');
   await expect(words(page)).toContainText('8 min late');
   const n = (await asked(page)).length;
-  await btn(page, 'Stop').click();
+  await btn(page, 'End test').click();
   await screen(page, 'leave');
   await expect(words(page)).toContainText('Your 7:23 is 2 min late');
   expect((await asked(page)).length).toBeGreaterThan(n);
@@ -303,7 +305,7 @@ test('test mode in the morning works after the real trip of today is saved', asy
   await btn(page, /^Try another time/).click();
   await btn(page, /^Changing at Panvel/).click();
   await screen(page, 'look');
-  await btn(page, 'Stop').click();
+  await btn(page, 'End test').click();
   await screen(page, 'reached');
   expect(await stored<TripRecord[]>(page, 'trips')).toHaveLength(1);
 });
@@ -311,7 +313,7 @@ test('test mode in the morning works after the real trip of today is saved', asy
 test('back button on every page and sheet', async ({ page }) => {
   await open(page, '7:50', { storage: { trips: [TRIP(0)] } });
   await more(page, 'Help');
-  await btn(page, 'Not on this train').click();
+  await btn(page, 'I’m somewhere else').click();
   await event(page, 'back');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await tab(page, 'Trips');
@@ -342,7 +344,9 @@ test('back button on every page and sheet', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await screen(page, 'settings');
   await event(page, 'back');
-  await screen(page, 'unsure');
+  await screen(page, 'unsure'); // the trip, from where he came
+  await event(page, 'back');
+  await screen(page, 'running');
   expect(await exits(page)).toBe(0);
   await event(page, 'back');
   expect(await exits(page)).toBe(1);

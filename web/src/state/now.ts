@@ -1,7 +1,7 @@
 /** Taps and answers of the new trip screens. Each one buzzes, saves and can be undone like the older ones in actions.ts. */
 import {
-  boardGuess, chooseOption, couldNot, endsEarly, fmt, legFor, legNow, missedCurrent, outAt, rideStops, say as sayTo, screenOf, seatOrSoon, seatPattern, stationName, waysNow, withAC,
-  type Answer, type Dir, type LiveMap, type Now, type Option, type SeatOrSoon, type SeatPattern, type Settings, type StationCode, type Timetable, type TripRecord, type Way,
+  boardGuess, chooseOption, couldNot, endsEarly, fmt, legFor, legNow, missedCurrent, outAt, quicker, rideStops, say as sayTo, screenOf, seatOrSoon, seatPattern, stationName, stayOn, takeSwitch, waysNow, withAC,
+  type Answer, type Dir, type LiveMap, type Now, type Option, type Quicker, type SeatOrSoon, type SeatPattern, type Settings, type StationCode, type Switch, type Timetable, type TripRecord, type Way,
 } from '../core/index.ts';
 import { native, save } from '../bridge.ts';
 import { boardSays, buzz, change, leftHome, quietly, setSetting, snack, tell, tellOut, tellPlatform, told } from './actions.ts';
@@ -114,7 +114,33 @@ export function seatWasAt(code: StationCode): void {
   told({ ...h.x, seatAt: code, ...(stop ? { seatT: stop.time } : {}) });
 }
 export function seatDone(): void { const h = here(); if (h) { buzz(); told({ ...h.x, seatOk: true }); } }
-export function toggleBag(): void { const h = here(); if (h) { buzz(); told({ ...h.x, bag: !h.x.bag }); } }
+/** The bag in the train of this moment. True: on the rack. */
+export const bagUp = (t: Trip, leg: number): boolean => { const b = t.session.bag; return !!b?.up && b.trip === t.option.legs[leg]?.tripId; };
+export function bagIs(up: boolean): void {
+  const h = here(), l = h?.t.option.legs[h.n.leg];
+  if (h && l) { buzz(); told({ ...h.x, bag: { trip: l.tripId, up } }); }
+}
+/* ---------- "Go quicker" ---------- */
+const quick = memo((session: Session, tt: Timetable, date: string, now: number, settings: Settings, live: LiveMap) => quicker(session, { tt, date, now, settings, live }));
+/** Null when he sits in no train. */
+export const quickerOf = (s: State): Quicker | null => (s.session && isOn(s) ? quick(s.session, s.tt, s.date, s.now, prefs(s), s.live) : null);
+/** He gets down at that station and takes the other train. */
+export function switchTo(x: Switch): void {
+  const s = getState();
+  if (!s.session || s.session.done) return;
+  buzz();
+  const next = takeSwitch(s.session, x, s.now);
+  if (next === s.session) return;
+  change(next, `Change at ${stationName(x.at)}`);
+  commit({ page: null, tab: 'today', away: null });
+}
+export function stayIn(): void {
+  const s = getState();
+  if (!s.session?.stay) return;
+  buzz();
+  change(stayOn(s.session), 'You stay in this train');
+  if (getState().page?.name === 'quicker') commit({ page: null, tab: 'today' });
+}
 /** Out of the train of this moment: at the change or at his station. */
 export function gotDown(): void {
   const h = here(), l = h && h.t.option.legs[h.n.leg];
@@ -184,6 +210,7 @@ function apply(a: Answer) {
     case 'elsewhere': if (last === 1 && !h.x.sameTrain) boardIsOther(); break;
     case 'seat': if (h.x.seat !== 'seat') gotSeat(); break;
     case 'easy': case 'push': outWas(a.what); break;
+    case 'bag': told({ ...h.x, bag: { trip: legs[i]!.tripId, up: false } }); break;
   }
 }
 /**

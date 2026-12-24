@@ -1,7 +1,8 @@
 /** The calendar: leave, holidays, a Saturday in office, another office time for one day. */
 import { useRef, useState } from 'react';
 import { fmt, HOLIDAYS, holidayOn, isOnDay, usualPlan, type DayKind, type Days as Marks, type Holiday } from '../core/index.ts';
-import { closeSheet, goBack, leaveAround, markDays, openSheet } from '../state/actions.ts';
+import { closeSheet, leaveAround, markDays, openSheet } from '../state/actions.ts';
+import { goBack } from '../state/nav.ts';
 import { LIMITS } from '../state/saved.ts';
 import { addDays, useApp, type State } from '../state/store.ts';
 import { Chevron, Choice, cx, Sheet, Stepper, Title } from './kit.tsx';

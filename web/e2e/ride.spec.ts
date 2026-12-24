@@ -72,9 +72,9 @@ test('No, something else: the next train counts down, the platform is asked afte
 
 test('standing, bag, then a seat at another station than the clock says', async ({ page }) => {
   await in743(page, /^STANDING/);
-  await screen(page, 'stand');
+  await screen(page, 'bag');
+  await btn(page, 'Yes, on the rack').click();
   await expect(words(page)).toContainText('Quiet now until Digha Gaon, 8:31');
-  await btn(page, /^Put your bag/).click();
   expect((await stored<WatchWeek>(page, 'watch')).days[0]!.down).toMatchObject({ station: 'DIGH', bag: true });
   await until(page, '8:12', DAY);
   await expect(words(page)).toContainText('Next is Turbhe, 8:15');
@@ -90,7 +90,11 @@ test('standing, bag, then a seat at another station than the clock says', async 
   await btn(page, 'Save').click();
   await screen(page, 'sit');
   await expect(words(page)).toContainText('Stood 11 min');
-  expect(await session(page)).toMatchObject({ seat: 'seat', seatAt: 'KHAG', bag: true });
+  expect(await session(page)).toMatchObject({ seat: 'seat', seatAt: 'KHAG', bag: { trip: '99018', up: true } });
+  // He sits, and the bag still lies up there.
+  await expect(btn(page, /^Bag is on the rack/)).toHaveAttribute('aria-pressed', 'true');
+  await until(page, '8:26', DAY);
+  await expect(btn(page, /^Take your bag from the rack/)).toBeVisible();
   await until(page, '8:29', DAY);
   await expect(words(page)).toContainText('Take your bag from the rack');
 });
@@ -110,6 +114,7 @@ test('sitting: it stays quiet until his stop is next', async ({ page }) => {
 
 test('SEAT! closes after two stops when he does not look', async ({ page }) => {
   await in743(page, /^STANDING/);
+  await btn(page, 'No').click();
   await until(page, '8:07', DAY);
   await btn(page, 'I got a seat').click();
   await screen(page, 'seat');
@@ -120,6 +125,7 @@ test('SEAT! closes after two stops when he does not look', async ({ page }) => {
 
 test('one stop before the place where he usually gets a seat it says so, once', async ({ page }) => {
   await in743(page, /^STANDING/, { storage: { trips: TOLD.map((t) => ({ ...t, seat: 'seat', seatAt: 'TAPG', stood: 32 })) } });
+  await btn(page, 'No').click();
   await until(page, '8:10', DAY);
   await screen(page, 'stand');
   await until(page, '8:12', DAY);
@@ -136,6 +142,7 @@ test('one stop before the place where he usually gets a seat it says so, once', 
 const missedStop = async (page: Page) => (await trips(page)).filter((t) => t.date === DAY);
 test('morning: could not get down at Digha Gaon, back from Thane, in office 8:56', async ({ page }) => {
   await in743(page, /^STANDING/);
+  await btn(page, 'No').click();
   await until(page, '8:30', DAY);
   await btn(page, 'Could not').click();
   await screen(page, 'stuck');

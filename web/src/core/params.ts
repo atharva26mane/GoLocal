@@ -43,8 +43,9 @@ export interface EveningResult {
 export interface Via { option: Option; later: number[] }
 export interface SeatTrainHome { tripId: string; depThane: number; depDigha: number; atKhandeshwar: number }
 export type DelaySource = 'live' | 'behind' | 'none';
-export interface Delay { delay: number; source: DelaySource; behind?: string }
-export interface EvalLeg { dep: number; arr: number; delay: number; source: DelaySource; behind?: string }
+/** `old`: the last known one, there is no newer report */
+export interface Delay { delay: number; source: DelaySource; behind?: string; old?: true }
+export interface EvalLeg { dep: number; arr: number; delay: number; source: DelaySource; behind?: string; old?: true }
 export interface Evaluation {
   /** times with the delay added */
   legs: EvalLeg[];

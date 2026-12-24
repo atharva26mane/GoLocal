@@ -5,7 +5,7 @@ import {
 } from '../core/index.ts';
 import { native, save } from '../bridge.ts';
 import { readSettings } from './saved.ts';
-import { addDays, clockMs, commit, ctxOf, dayIsOn, getState, isOn, stationNow, stillThere, tripOf, type Page, type Session, type SheetName, type State, type Tab, type Update, type UpdateInfo } from './store.ts';
+import { addDays, clockMs, commit, ctxOf, dayIsOn, getState, isOn, MORNING_TO, stationNow, stillThere, tripOf, type Page, type Session, type SheetName, type State, type Update, type UpdateInfo } from './store.ts';
 
 /** While old taps are put in after the fact the phone stays still. */
 let quiet = false;
@@ -13,22 +13,9 @@ export const quietly = (f: () => void) => { quiet = true; try { f(); } finally {
 export const buzz = () => { if (!quiet && getState().settings.vibrate) native().vibrate(10); };
 
 /* ---------- moving around ---------- */
-export const goTab = (tab: Tab) => commit({ tab, page: null, sheet: null });
 export const openPage = (page: Page) => { const from = getState().page; commit({ page: { ...page, ...(from ? { up: from } : {}) }, sheet: null }); };
 export const openSheet = (sheet: SheetName) => commit({ sheet });
 export const closeSheet = () => commit({ sheet: null });
-/** Back arrow and the phone's back button. False when there is nothing to go back to. */
-export function goBack(): boolean {
-  const s = getState();
-  if (s.sheet) { closeSheet(); return true; }
-  if (s.page) { commit({ page: s.page.up ?? null }); return true; }
-  if (s.tab !== 'today') { goTab('today'); return true; }
-  if (isPickingHome(s)) { cancelTrip(); return true; }
-  return false;
-}
-/** "Leaving at 6:00": he tapped I'm leaving and has not picked a train yet. */
-export const isPickingHome = (s: State) => !!s.session && s.session.dir === 'home' && !s.session.option && !s.session.needChoice && isOn(s);
-
 /* ---------- small message with Undo ---------- */
 let snackId = 0;
 let snackTimer: ReturnType<typeof setTimeout> | undefined;
@@ -51,13 +38,14 @@ export function setSchedule(on: boolean) {
   buzz();
   // No override when it is what the day does by itself (Mon-Fri on, Sat/Sun off, and what he marked in the calendar).
   const today = dayIsOn(s) === on ? null : { date: s.date, mode: on ? 'on' as const : 'off' as const };
-  commit({ today, snack: null });
+  // "Start today" also after he had stopped the trip: then it begins again.
+  commit({ today, snack: null, ...(on && s.session?.stopped ? { session: null } : {}) });
 }
 
 /** A new plan. With a text he can undo it for 6 seconds. */
 export const change = (session: Session, text: string | null) => {
   const before = getState();
-  commit({ session, sheet: null, ...(text ? { snack: snack(text, before) } : { snack: null }) });
+  commit({ session, sheet: null, away: null, ...(text ? { snack: snack(text, before) } : { snack: null }) });
 };
 
 export function missed() {
@@ -142,8 +130,9 @@ export function keepPlan() {
 export function stillAtStart(atStation: boolean) {
   buzz();
   const s = getState(), c = ctxOf(s);
-  const settings = atStation ? { ...c.settings, homeWalkMin: 0 } : c.settings;
-  change(startOffice({ ...c, settings, followRoutine: false }), 'New plan from Khandeshwar');
+  const settings = atStation ? { ...c.settings, homeWalkMin: 0 } : c.settings, next: Session = startOffice({ ...c, settings, followRoutine: false });
+  change(atStation ? { ...sayTo(sayTo(next, 'left'), 'at:KLMG'), leftHome: true } : next, 'New plan from Khandeshwar');
+  if (!s.test) { if (atStation) native().leftHome(); else native().forgetTrip(); }
 }
 export function answerSeat(seat: SeatAnswer) {
   const s = getState();
@@ -208,7 +197,7 @@ export function answerSameTrain(a: NonNullable<SameTrainAnswer>, station: string
   const learn = { ...s.learn, [station]: { same: old.same + (a === 'same' ? 1 : 0), changed: old.changed + (a === 'changed' ? 1 : 0) } };
   commit({ session: setSameTrain(s.session, a) as Session, learn, snack: snack(a === 'same' ? `${stationName(station)}: same train` : `${stationName(station)}: changed train`, before ?? s) });
 }
-export function leaveNow() { buzz(); commit({ session: startHome(ctxOf()), snack: null, remind: null }); }
+export function leaveNow() { buzz(); commit({ session: startHome(ctxOf()), away: null, snack: null, remind: null }); }
 /** "I'm in a train": he names a station, the app names the trains it can be. */
 export const openAboard = (dir: Dir) => openPage({ name: 'aboard', dir, where: 'last' });
 export const setAboard = (p: { dir?: Dir; where?: Where; station?: string }) => { const page = getState().page; if (page?.name === 'aboard') commit({ page: { ...page, station: undefined, ...p } }); };
@@ -216,12 +205,12 @@ export function board(g: Guess) {
   const s = getState(), told = g.source === 'station' ? g.tripId : null, ms = clockMs(s.test);
   buzz();
   commit({
-    session: startAboard(ctxOf(s), g.option, told), page: null, sheet: null, tab: 'today', remind: null, snack: snack('Your trip starts here', s),
+    session: startAboard(ctxOf(s), g.option, told), page: null, sheet: null, tab: 'today', away: null, remind: null, snack: snack('Your trip starts here', s),
     ...(told ? { live: { ...s.live, [told]: { tripId: told, ok: true, told: true, delayMin: g.delay, updatedAt: ms, fetchedAt: s.live[told]?.fetchedAt ?? 0 } } } : {}),
   });
 }
 /** "I'm at Digha Gaon": no walk is counted, so a train that comes this minute is on the list too. */
-export function atStation() { buzz(); commit({ session: startHome(ctxOf(), true), snack: null, remind: null }); }
+export function atStation() { buzz(); commit({ session: startHome(ctxOf(), true), sheet: null, away: null, snack: null, remind: null }); }
 /** "Leave by 6:11": one alert 10 minutes before, for today only. A second tap takes it away. */
 export const REMIND_MIN = 10;
 export function toggleReminder(row: LeaveBy) {
@@ -231,11 +220,11 @@ export function toggleReminder(row: LeaveBy) {
   if (at <= s.now) { say(`Too late for a reminder. Leave office by ${fmt(row.leaveBy)}.`); return; }
   commit({ remind: { date: s.date, at, leaveBy: row.leaveBy, seatDep: row.seatDep, home: row.home }, snack: snack(s.perms.notifications ? `I’ll remind you at ${fmt(at)}` : 'Alerts are not allowed yet. See Settings.') });
 }
+/** What stays when a trip is stopped. In the morning one to office begins by itself, so it is remembered that he does not want it today. */
+export const noTrip = (s: State): Session | null => (s.session?.dir === 'home' || s.now >= MORNING_TO || s.trips.some((t) => t.date === s.date && t.dir === 'office') ? null
+  : { date: s.date, dir: 'office', option: null, missed: [], startedAt: s.now, seat: null, sameTrain: null, needChoice: null, done: true, seen: true, stopped: true });
 /** Tapped "I'm leaving" too early. */
-export function cancelTrip() {
-  const s = getState();
-  commit({ session: null, sheet: null, snack: s.session?.option ? snack('Trip home stopped', s) : null });
-}
+export function cancelTrip() { commit({ session: noTrip(getState()), sheet: null, away: null, snack: null }); }
 /** Closes the "You reached office" card. */
 export function closeReached() {
   buzz();

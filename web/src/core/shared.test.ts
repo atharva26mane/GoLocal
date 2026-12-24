@@ -51,7 +51,7 @@ function holidayTrains() {
 }
 /** V2: examples of what setWatch() gets. */
 function weeks() {
-  const c = (hm: string): Ctx => ({ tt: HAND, date: THU, now: at(hm), settings }), usual = startOffice(c('6:50')), home = startHome(c('18:00')), asked = missedCurrent(missedCurrent(usual, c('7:24')), c('7:33'));
+  const c = (hm: string): Ctx => ({ tt: HAND, date: THU, now: at(hm), settings }), usual = startOffice(c('6:50')), home = startHome(c('18:00')), asked = missedCurrent(missedCurrent(usual, c('7:24')), c('7:33')), nerul = chooseOption(asked, choicesFor(asked, c('7:33')).find((o) => o.kind === 'nerul')!, at('7:33'));
   const days: Days = { '2026-12-25': { kind: 'holiday' }, '2026-12-26': { kind: 'work' }, '2026-12-28': { kind: 'work', officeBy: 510 } };
   const list: [string, string, Parameters<typeof watchWeek>[0]][] = [
     ['plain', '6:00', { session: null } as never], ['Christmas', '6:00', { session: null, date: '2026-12-25' } as never], ['marked days', '6:00', { session: null, days } as never],
@@ -59,6 +59,7 @@ function weeks() {
     ['broken live status and the pass', '6:00', { session: null, health: { lastOkDay: '2026-12-21', badDays: ['2026-12-22', '2026-12-23'] }, pass: '2026-12-28' } as never], ['switched off', '6:00', { session: null, today: { date: THU, mode: 'off' } } as never],
     ['7:32 after a missed 7:23', '7:24', { session: missedCurrent(usual, c('7:24')) } as never], ['still choosing', '7:33', { session: asked } as never],
     ['way home', '18:01', { session: chooseOption(home, choicesFor(home, c('18:00'))[0]!, at('18:01')), days } as never], ['home', '19:40', { session: { ...home, done: true } } as never],
+    ['over Nerul, bag on the rack', '7:40', { session: { ...nerul, bag: { trip: nerul.option!.legs[0]!.tripId, up: true } } } as never],
   ];
   return list.map(([name, hm, a]) => {
     const date = a.date ?? THU, set = { ...settings, passUntil: (a as { pass?: string }).pass ?? '' };

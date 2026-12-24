@@ -56,7 +56,8 @@ describe('the morning', () => {
   it('one train: no change, no platform', () => {
     const s = add(pick(left, 'direct', '7:18'), 'at:KLMG', 'on:99016');
     expect(id(s, '7:24')).toBe('ask');
-    expect(id({ ...s, seat: 'standing' }, '7:30')).toBe('stand');
+    expect(id({ ...s, seat: 'standing' }, '7:30')).toBe('bag');
+    expect(id({ ...s, seat: 'standing', bag: { trip: '99016', up: false } }, '7:30')).toBe('stand');
   });
 });
 
@@ -64,7 +65,10 @@ describe('in the long train', () => {
   const s: Session = { ...add(pick(left, 'panvel', '7:18'), 'on:98029', 'on:99018'), sameTrain: 'changed', pf: '3' };
   const pattern: SeatPattern = { n: 4, ready: true, rows: [], none: 1, best: { at: 'NEU', n: 3 }, stood: 20 };
   it('standing: one tip before the station where seats get free', () => {
-    const stand: Session = { ...s, seat: 'standing' };
+    const stand: Session = { ...s, seat: 'standing', bag: { trip: '99018', up: true } };
+    // In another train he is asked again, and a seat from the start asks nothing.
+    expect(id({ ...stand, bag: { trip: '99016', up: true } }, '8:03')).toBe('bag');
+    expect(id({ ...stand, bag: undefined, seat: 'seat', seatAt: 'PNVL' }, '8:03')).toBe('sit');
     expect(id(stand, '8:03')).toBe('stand');
     expect(now(stand, '8:03', { pattern })).toMatchObject({ id: 'near', nextStop: { code: 'NEU', name: 'Nerul', time: at('8:06') } });
     expect(id(stand, '7:55', { pattern })).toBe('stand');

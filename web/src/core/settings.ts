@@ -7,7 +7,7 @@ export const defaultSettings: Settings = {
   alerts: true, vibrate: true,
   officePlace: 'Digha Gaon railway station, Navi Mumbai',
   wakeBeforeMin: 18, morningUntil: 570, lastCallMin: 5, lockStep: true, location: 'off', passUntil: '', autoUpdate: true,
-  sounds: { leave: 'vibrate', board: 'vibrate', down: 'ring', late: 'vibrate', ask: 'silent' }, downLead: { office: 2, home: 2 },
+  sounds: { leave: 'vibrate', board: 'vibrate', bag: 'ring', down: 'ring', late: 'vibrate', ask: 'silent' }, downLead: { office: 2, home: 2 },
 };
 
 export function mapsUrl(settings: Settings): string {

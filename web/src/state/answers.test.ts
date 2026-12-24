@@ -44,7 +44,7 @@ describe('taps on the screens', () => {
     expect(a.screen()).toBe('platform');
     a.tap.platformWas('3');
     expect(a.screen()).toBe('ask');
-    a.tap.stands(); a.tap.toggleBag();
+    a.tap.stands(); a.tap.bagIs(true);
     expect(a.screen()).toBe('stand');
     expect(watch!.days[0]!.down).toMatchObject({ station: 'DIGH', bag: true, stuck: 'Get down at Thane 8:36. The 8:41 brings you back to Digha Gaon, 8:46.' });
     a.now('8:07'); a.tap.gotSeat();
@@ -198,4 +198,68 @@ it('new fields of settings and trips are read back, and nonsense is left out', a
   expect(readBackup(JSON.stringify({ ...file, settings: { ...s.settings, sounds: { down: 'loud' } } }))).toBeNull();
   const { sounds: _s, downLead: _d, ...older } = s.settings;
   expect(readBackup(JSON.stringify({ ...file, settings: older }))!.settings).toMatchObject({ sounds: settings.sounds, downLead: settings.downLead });
+});
+
+describe('no net on the way', () => {
+  it('the late time stays, also when the app was closed and opened again without net', async () => {
+    clock('7:20');
+    let a = await start();
+    a.act.leftHome(); a.tap.pickWay(a.tap.waysOf(a.s()).find((w) => w.id === 'direct')!.option);
+    const l = a.trip().option.legs[0]!, by = (min: number, ago = 1) => a.st.commit({ live: { [l.tripId]: { tripId: l.tripId, ok: true, delayMin: min, updatedAt: Date.now() - ago * 60000, fetchedAt: Date.now() } } });
+    by(8);
+    a.now('7:40'); a.tap.gotOn(0);
+    const e = () => a.trip().ev.legs[0]!;
+    expect(e()).toMatchObject({ delay: 8, arr: l.arr + 8, old: true });
+    a = await start(); // nothing in memory, no answer from the site
+    expect(e()).toMatchObject({ delay: 8, arr: l.arr + 8 });
+    a.now('8:10');
+    expect(e().arr).toBe(l.arr + 8);
+    expect(a.screen()).not.toBe('down');
+    // The net is back and the train has caught up: the new number counts.
+    by(3);
+    expect(e()).toMatchObject({ delay: 3, arr: l.arr + 3 });
+    expect(e().old).toBeUndefined();
+  });
+  it('the bag stays on the rack when he gets a seat, and is asked again in the next train', async () => {
+    clock('7:12');
+    const a = await start(); a.act.leftHome(); a.tap.pickWay(a.tap.waysOf(a.s()).find((w) => w.id === 'direct')!.option);
+    const l = a.trip().option.legs[0]!;
+    clock('7:35'); a.st.clockTick(); a.tap.gotOn(0); a.tap.stands();
+    expect(a.screen()).toBe('bag');
+    a.tap.bagIs(true); a.tap.gotSeat(); a.tap.seatDone();
+    expect(a.screen()).toBe('sit');
+    expect(a.tap.bagUp(a.trip(), 0)).toBe(true);
+    expect(watch!.days[0]).toMatchObject({ bag: l.tripId, down: { bag: true } });
+    answers(['7:50', 'bag', l.tripId]);
+    clock('7:51'); a.tap.applyAnswers();
+    expect(a.tap.bagUp(a.trip(), 0)).toBe(false);
+    expect(watch!.days[0]!.bag ?? null).toBeNull();
+  });
+  it('go quicker: the other train becomes the plan, and "stay" brings the old one back with his answers', async () => {
+    clock('18:00');
+    const a = await start(); a.act.atStation();
+    a.tap.pickWay(a.tap.waysOf(a.s()).find((w) => w.id === 'direct')!.option);
+    const o = a.trip().option, l = o.legs[0]!;
+    clock('18:25'); a.st.clockTick(); a.tap.gotOn(0); a.tap.stands(); a.tap.bagIs(true);
+    a.act.openPage({ name: 'quicker' });
+    const q = a.tap.quickerOf(a.s())!, x = q.stops.flatMap((y) => y.trains)[0]!;
+    a.tap.switchTo(x);
+    expect(a.s().page).toBeNull();
+    expect(a.trip().option.legs.map((y) => y.tripId)).toEqual([l.tripId, x.leg.tripId]);
+    expect(['ride', 'hop']).toContain(a.screen());
+    expect(a.tap.quickerOf(a.s())).toMatchObject({ reach: q.reach, picked: x.leg.tripId });
+    a.tap.stayIn();
+    expect(a.trip().option.id).toBe(o.id);
+    expect(a.s().session).toMatchObject({ seat: 'standing', bag: { trip: l.tripId, up: true } });
+    // Again, and this time he really changes.
+    a.tap.switchTo(a.tap.quickerOf(a.s())!.stops.flatMap((y) => y.trains)[0]!);
+    const at2 = a.trip().ev.legs[0]!.arr;
+    vi.setSystemTime(epochOf(THU, at2) + 5000); a.st.clockTick(); a.tap.gotDown();
+    expect(a.screen()).toBe('next');
+    expect(a.tap.quickerOf(a.s())).toBeNull();
+    a.tap.gotOn(1);
+    expect(a.s().session!.stay).toBeUndefined();
+    vi.setSystemTime(epochOf(THU, a.trip().ev.reachPlace) + 5000); a.st.clockTick();
+    expect(a.s().trips[0]!.trains).toHaveLength(2);
+  });
 });

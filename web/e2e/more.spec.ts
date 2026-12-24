@@ -42,6 +42,8 @@ test('More opens from every screen of the way to office, back closes it', async 
   await btn(page, 'Skip').click();
   await check(page, 'ask');
   await btn(page, /^STANDING/).click();
+  await check(page, 'bag');
+  await btn(page, 'No').click();
   await check(page, 'stand');
   await until(page, '8:07', DAY);
   await btn(page, 'I got a seat').click();
@@ -52,6 +54,8 @@ test('More opens from every screen of the way to office, back closes it', async 
   await check(page, 'down');
   await btn(page, 'Could not').click();
   await check(page, 'stuck');
+  await back(page);
+  await screen(page, 'running'); // the main screen first
   expect(await exits(page)).toBe(0);
   await back(page);
   expect(await exits(page)).toBe(1);

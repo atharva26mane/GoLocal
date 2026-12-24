@@ -49,10 +49,12 @@ describe('delays', () => {
     const alone = edit(HAND, (t) => (['98031', '98033', '98035'].includes(t.id) ? null : t));
     expect(effectiveDelay(legOf('98037', 'KLMG', '7:56'), live, alone, THU, at('7:16'))).toEqual({ delay: 0, source: 'none' });
   });
-  it('reports older than 5 min, broken ones and early trains count as on time', () => {
+  it('an older report still counts, broken ones and early trains count as on time', () => {
     const d = (l: Parameters<typeof report>) => effectiveDelay(legOf('98029', 'KLMG', '7:23'), liveMap(report(...l)), HAND, THU, at('7:16'));
     expect(d(['98029', 15, at('7:16'), {}, 5])).toMatchObject({ delay: 15, source: 'live' });
-    expect(d(['98029', 15, at('7:16'), {}, 6])).toEqual({ delay: 0, source: 'none' });
+    expect(d(['98029', 15, at('7:16'), {}, 6])).toEqual({ delay: 15, source: 'live', old: true });
+    expect(d(['98029', 15, at('7:16'), {}, 181])).toEqual({ delay: 0, source: 'none' });
+    expect(d(['98029', 0, at('7:16'), {}, 6])).toEqual({ delay: 0, source: 'none' });
     expect(d(['98029', 15, at('7:16'), { ok: false, reason: 'stale' }])).toEqual({ delay: 0, source: 'none' });
     expect(d(['98029', undefined, at('7:16')])).toEqual({ delay: 0, source: 'none' });
     expect(d(['98029', -3, at('7:16')])).toEqual({ delay: 0, source: 'live' });

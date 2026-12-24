@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { Icon, type IconName } from './icons.tsx';
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
 
@@ -11,15 +12,16 @@ export function Switch({ on, label, aria, onChange }: { on: boolean; label?: str
   );
 }
 
+/** The head of a page: the arrow at the same place as on the trip screens, then the big title. */
 export function Title({ title, sub, onBack }: { title: string; sub?: string; onBack?: () => void }) {
   return (
     <header className="title">
       {onBack && (
-        <button type="button" className="back" aria-label="Back" onClick={onBack}>
-          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+        <button type="button" className="up" aria-label="Back" onClick={onBack}>
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.200" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
       )}
-      <div><h1>{title}</h1>{sub && <div className="sub num">{sub}</div>}</div>
+      <h1>{title}</h1>{sub && <div className="sub num">{sub}</div>}
     </header>
   );
 }
@@ -36,7 +38,7 @@ export function Card({ title, gap, action, children }: { title: string; gap?: 't
 
 export function Seg<T extends string | number>({ value, options, label, even, onChange }: { value: T; options: { v: T; n: string }[]; label: string; even?: boolean; onChange: (v: T) => void }) {
   return (
-    <div className={cx('seg', options.length > 3 ? 'many' : even ? 'even' : options.length === 3 ? 'three' : 'two')} role="group" aria-label={label}>
+    <div className={cx('seg', options.length > 3 ? 'many' : options.length === 2 ? 'two' : even ? 'even' : 'three')} role="group" aria-label={label}>
       {options.map((o) => <button key={o.v} type="button" aria-pressed={o.v === value} onClick={() => onChange(o.v)}>{o.n}</button>)}
     </div>
   );
@@ -104,10 +106,10 @@ export const Bell = ({ on }: { on: boolean }) => (
 );
 const Tick = () => <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" {...pen} strokeWidth="2.4"><path d="M4 10.5l4 4 8-9" /></svg>;
 
-/** A row that opens a page or a sheet. */
-export function NavRow({ label, sub, value, warn, onClick }: { label: string; sub?: ReactNode; value?: string; warn?: boolean; onClick: () => void }) {
+/** A row that opens a page or a sheet. `icon` stands on one of the colours of the trip. */
+export function NavRow({ label, sub, value, warn, icon, tone = 'blue', onClick }: { label: string; sub?: ReactNode; value?: string; warn?: boolean; icon?: IconName; tone?: 'blue' | 'yellow' | 'red' | 'purple' | 'orange' | 'green' | 'navy'; onClick: () => void }) {
   return (
-    <li><button type="button" className="srow" onClick={onClick}><span>{label}{sub && <small>{sub}</small>}</span>
+    <li><button type="button" className="srow" onClick={onClick}>{icon && <i className={`rowico ${tone}`}><Icon name={icon} size={24} /></i>}<span>{label}{sub && <small>{sub}</small>}</span>
       <span className="nav-r">{value && <span className={cx('v', warn && 'warn')}>{value}</span>}<Chevron /></span></button></li>
   );
 }

@@ -20,7 +20,13 @@ data class Tap(val date: LocalDate, val at: Int, val what: String, val tripId: S
         const val SEAT = "seat"
         const val EASY = "easy"
         const val PUSH = "push"
-        val ALL = setOf(LEFT, ON, OFF, STUCK, SAME, ELSEWHERE, SEAT, EASY, PUSH)
+
+        /** He has taken his bag from the rack. */
+        const val BAG = "bag"
+
+        /** Not a button: he has changed trains, or stayed in, so "Get down" at the change is over. */
+        const val HOP = "hop"
+        val ALL = setOf(LEFT, ON, OFF, STUCK, SAME, ELSEWHERE, SEAT, EASY, PUSH, BAG)
     }
 }
 

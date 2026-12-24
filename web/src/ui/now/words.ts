@@ -18,7 +18,7 @@ export const trainName = (o: Option, i: number) => `${boardOf(o, i)} train`;
 /** "comes 7:25, 2 min late". Without a report it says that it does not know. */
 export function comesText(l: Leg, e: EvalLeg): string {
   if (e.source === 'none') return 'by the timetable';
-  return e.delay > 0 ? `comes ${fmt(l.dep + e.delay)}, ${e.delay}${NB}min late` : `on${NB}time`;
+  return e.delay > 0 ? `comes ${fmt(l.dep + e.delay)}, ${e.delay}${NB}min late${e.old ? ', last known' : ''}` : `on${NB}time`;
 }
 export const leftOf = (dep: number, now: number) => (dep <= now ? 'leaving now' : `${mins(dep - now)} left`);
 

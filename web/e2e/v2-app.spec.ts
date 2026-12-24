@@ -182,14 +182,14 @@ test('test mode shows every card of the special days and keeps the phone as it w
     await cards(page);
     await expect(card(page, id)).toHaveText(text);
     if (id === 'call') await btn(page, /^Close$/).click();
-    await btn(page, tap).click();
+    await (id === 'call' ? btn(page, tap) : page.getByRole('dialog').getByRole('button', { name: tap }).first()).click();
     if (id === 'pass') await btn(page, /^6 months more/).click();
     if (id !== 'call') await expect(line(page, id)).toHaveCount(0);
     if (await page.getByRole('dialog').count()) await btn(page, /^Close$/).click(); // the next card stands there
     expect(await phone()).toEqual(before);
   }
   expect((await log(page)).slice(n).filter((x) => !['vibrate', 'bars'].includes(x[0] as string))).toEqual([]);
-  await btn(page, 'Stop').click();
+  await btn(page, 'End test').click();
   expect(await phone()).toEqual(before);
 });
 

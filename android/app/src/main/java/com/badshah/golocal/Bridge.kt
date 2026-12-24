@@ -72,6 +72,10 @@ internal class Bridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun leftHome() = Phone.inBackground { AlertRunner(app).leftHome() }
 
+    /** "Stop trip", or he is still at home: the trip of this moment is forgotten. */
+    @JavascriptInterface
+    fun forgetTrip() = Phone.inBackground { AlertRunner(app).forgetTrip() }
+
     @JavascriptInterface
     fun setReminder(json: String?) {
         if (json == null || Reminder.parse(json) == null) store.remove(Reminder.KEY) else store.set(Reminder.KEY, json)

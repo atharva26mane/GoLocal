@@ -23,6 +23,7 @@ data class Alert(
 ) {
     /** [sound]: the name of its choice "ring, vibrate or silent". Null: news about the timetable, never loud. */
     enum class Kind(val sound: String?) {
+        BAG(Sounds.BAG), HOP(Sounds.DOWN),
         LEAVE(Sounds.LEAVE), LATE(Sounds.LATE), UPDATE(null), LINE(Sounds.LATE), SIGN(Sounds.LATE), PLACE(Sounds.LATE),
         REMINDER(Sounds.LEAVE), BOARD(Sounds.BOARD), DOWN(Sounds.DOWN), ASK(Sounds.ASK),
     }
@@ -100,11 +101,19 @@ data class AlertState(
     val said: Set<String> = emptySet(),
     /** The train for which "Get down" was said. */
     val downDone: String? = null,
+    /** Trains he leaves on the way for which "Get down" was said. */
+    val hopDone: Set<String> = emptySet(),
+    /** The train and the station for which "Take your bag" was said. */
+    val bagDone: String? = null,
+    /** The change on the way did not work out and this train goes there too: he was told to stay in it. */
+    val stayed: String? = null,
     /** The train for which "Was it easy to get down?" was asked. */
     val askDone: String? = null,
     /** Minute of the last look at the train just before he gets down, and how many there were. */
     val downLook: Int? = null,
     val downLooks: Int = 0,
+    /** The train of these looks. */
+    val lookFor: String? = null,
     /** The step that the widget shows now, as text. */
     val widgetShown: String? = null,
 ) {
@@ -121,7 +130,7 @@ data class AlertState(
             "silent" to silent.toList(), "toldSign" to toldSign.toList(), "placeDone" to placeDone.toList(),
             "placeAsked" to placeAsked, "asleep" to asleep, "stepGone" to stepGone, "stepShown" to stepShown,
             "quietUntil" to quietUntil, "healthSaid" to healthSaid?.toString(),
-            "said" to said.toList(), "downDone" to downDone, "askDone" to askDone, "downLook" to downLook, "downLooks" to downLooks,
+            "said" to said.toList(), "downDone" to downDone, "hopDone" to hopDone.toList(), "bagDone" to bagDone, "stayed" to stayed, "lookFor" to lookFor, "askDone" to askDone, "downLook" to downLook, "downLooks" to downLooks,
             "widgetShown" to widgetShown,
         ),
     )
@@ -145,7 +154,8 @@ data class AlertState(
                 told, words("toldMissed"), seen, words("silent"), words("toldSign"), words("placeDone"),
                 o.text("placeAsked"), o.text("asleep"), o.text("stepGone"), o.text("stepShown"),
                 o.long("quietUntil") ?: 0L, parseDate(o.text("healthSaid")),
-                words("said"), o.text("downDone"), o.text("askDone"), o.whole("downLook"), o.whole("downLooks") ?: 0, o.text("widgetShown"),
+                words("said"), o.text("downDone"), words("hopDone"), o.text("bagDone"), o.text("stayed"), o.text("askDone"), o.whole("downLook"), o.whole("downLooks") ?: 0,
+                o.text("lookFor"), o.text("widgetShown"),
             ).on(today)
         }
     }

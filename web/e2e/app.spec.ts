@@ -97,7 +97,7 @@ test('test mode shows everything and touches nothing', async ({ page }) => {
   await screen(page, 'off');
   expect(await everything(page)).toEqual(before);
   expect((await log(page)).slice(asked).filter((x) => ['http', 'watch', 'today'].includes(x[0] as string))).toEqual([]);
-  await btn(page, 'Stop').click();
+  await btn(page, 'End test').click();
   await expect(page.locator('.testbar')).toHaveCount(0);
   await screen(page, 'wait');
   await big(page, '7:32');

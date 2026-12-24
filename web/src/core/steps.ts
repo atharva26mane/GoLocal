@@ -154,7 +154,7 @@ export function rideStops(option: Option, evaluation: Evaluation, tt: Timetable,
   if (!option.legs.length) return [];
   const t = wrapNow(now, option.legs[0]!.dep);
   const i = legIndex != null && option.legs[legIndex] ? legIndex : option.legs.length > 1 && t < evaluation.legs[0]!.arr ? 0 : option.legs.length - 1;
-  const leg = option.legs[i]!, { delay, source } = evaluation.legs[i]!;
+  const leg = option.legs[i]!, { delay, source, old } = evaluation.legs[i]!;
 
   // The whole run, moved to the day of the plan (matters only around midnight).
   let run: { code: string; time: number }[] = [], off = Infinity;
@@ -169,13 +169,15 @@ export function rideStops(option: Option, evaluation: Evaluation, tt: Timetable,
 
   const l = source === 'live' ? live?.[leg.tripId] : undefined;
   const seen = l?.ok && l.lastStop ? run.findIndex((s) => sameStation(s.code, l.lastStop!)) : -1;
-  let at: number;
+  let at = -1;
   if (seen >= 0) {
     const arriving = /^\s*arriving/i.test(l!.status ?? '') && sameStation(matchStation(l!.status) ?? '', l!.lastStop!);
     at = l!.positionKind === 'at-station' || arriving ? seen : seen + 1;
-  } else {
-    at = run.findIndex((s, k) => k >= a && s.time + delay >= t);
-    if (at < 0) at = run.length;
+  }
+  // No report, or none for some minutes: the clock goes on from where the train was.
+  if (seen < 0 || old) {
+    const clock = run.findIndex((s, k) => k >= a && s.time + delay >= t);
+    at = Math.max(at, clock < 0 ? run.length : clock);
   }
   at = Math.max(at, a); // not here yet: the first station is next
   return run.slice(a, b + 1).map((s, k) => {

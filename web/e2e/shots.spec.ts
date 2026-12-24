@@ -53,7 +53,8 @@ test('the way to office, screen by screen', async ({ page: p }) => {
   await btn(p, 'Skip').click();
   await check(p, 'ask');
   await btn(p, /^STANDING/).click();
-  await btn(p, /^Put your bag/).click();
+  await check(p, 'bag');
+  await btn(p, 'Yes, on the rack').click();
   await check(p, 'stand');
   await setLive(p, { 99018: { delay: 0, at: 'JUINAGAR', next: 'TURBHE' } });
   await until(p, '8:12', DAY);
@@ -161,7 +162,7 @@ test('More: four tabs and the problems', async ({ page: p }) => {
   await open(p, '7:18', { live: LIVE, storage: { trips: [...TOLD, ...TRIPS] } }, DAY);
   await there(p);
   for (const t of ['Map', 'Trains', 'Crowd', 'Help'] as const) { await more(p, t); await check(p, `more-${t.toLowerCase()}`, [...PHONES, [360, 780, 130]], false); await back(p); }
-  for (const t of ['It is an AC train', 'Platform changed', 'Line stopped']) { await more(p, 'Help'); await btn(p, t).click(); await check(p, `help-${t.split(' ').at(-1)}`, undefined, false); await back(p); }
+  for (const t of ['It is an AC train', 'Platform changed', 'Line stopped']) { await more(p, 'Help'); await btn(p, t).click(); await check(p, `help-${t.split(' ').at(-1)}`, undefined, false); await back(p); await back(p); }
 });
 test('older pages, very narrow, wide, low and with big text', async ({ page: p }) => {
   test.setTimeout(120000);

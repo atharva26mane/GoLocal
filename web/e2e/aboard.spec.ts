@@ -17,6 +17,7 @@ test('in a train: last station, pick the train, time at home from the live repor
   await rows(page).first().click();
   await screen(page, 'ask'); // he is in it, so only the seat is a question
   await btn(page, /^STANDING/).click();
+  await btn(page, 'No').click();
   await expect(words(page)).toContainText('Quiet now until Khandeshwar, 7:00');
   await until(page, '18:58');
   await screen(page, 'down');

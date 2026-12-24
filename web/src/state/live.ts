@@ -3,7 +3,7 @@
  * the trains of his plan once a minute, the lines every 10 minutes, his place once per train and only if he wants that.
  */
 import {
-  guessTrains, healthAfter, judgePlace, lateCandidates, lineSample, liveTargets, neighbours, nextPollMs, parseLive, parseNews, placeCheckDue, trainsRunningNow, withSample,
+  guessTrains, healthAfter, judgePlace, lateCandidates, lineSample, liveTargets, neighbours, nextPollMs, parseLive, parseNews, placeCheckDue, quickerTargets, trainsRunningNow, withSample,
   type LineInfo, type LiveMap, type LiveTrain, type Option, type PlaceCheck, type Timetable,
 } from '../core/index.ts';
 import { httpGet, locate } from '../bridge.ts';
@@ -26,6 +26,8 @@ function targetsOf(s: State): Target[] {
   if (trip) {
     const own = liveTargets(trip.session, trip.option, trip.ev, s.now);
     // "Which way today?" is open: the first train of every way, so that no late one is offered as on time.
+    // "Go quicker" is open: the trains that he could change to, above all the late ones.
+    if (s.page?.name === 'quicker') return [...own, ...quickerTargets(trip.session, ctxOf(s))].filter((t, i, l) => l.findIndex((x) => x.tripId === t.tripId) === i).slice(0, 8);
     if (nowOf(s, trip).id !== 'ways') return own;
     const more = waysOf(s).flatMap((w) => liveTargets(s.session, w.option, null, s.now).slice(0, 1));
     return [...own, ...more].filter((t, i, l) => l.findIndex((x) => x.tripId === t.tripId) === i).slice(0, 7);
@@ -82,8 +84,10 @@ function merge(before: LiveMap, got: LiveTrain[]): LiveMap {
   const live = { ...before };
   for (const g of got) {
     const old = live[g.tripId];
-    // A failed round keeps the last good report. Core ignores it once it is 5 minutes old.
-    live[g.tripId] = !g.ok && old?.ok ? { ...old, fetchedAt: g.fetchedAt } : g;
+    // The site has only an older report: still better than the timetable, a late train does not get faster.
+    const late = g.reason === 'stale' && !!g.delayMin && g.updatedAt != null && (!old?.ok || g.updatedAt > (old.updatedAt ?? 0));
+    // A failed round keeps the last report for the rest of the trip. Core knows that it is old.
+    live[g.tripId] = late ? { ...g, ok: true, miss: g.reason } : !g.ok && old?.ok ? { ...old, fetchedAt: g.fetchedAt, miss: g.reason } : g;
   }
   return live;
 }

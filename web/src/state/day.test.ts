@@ -11,7 +11,8 @@ import { edit, FULL, shift } from '../core/testkit.ts';
 type Store = typeof import('./store.ts');
 type Actions = typeof import('./actions.ts');
 type Taps = typeof import('./now.ts');
-interface App { st: Store; act: Actions; tap: Taps }
+type Nav = typeof import('./nav.ts');
+interface App { st: Store; act: Actions; tap: Taps; nav: Nav }
 
 /** The phone: what is saved, and what Android was told. */
 const disk = new Map<string, string>();
@@ -21,7 +22,7 @@ const phone = {
   setWatch: (j: string) => { told = j; disk.set('watch', j); },
   setToday: (j: string) => { if (j) disk.set('today', j); else disk.delete('today'); },
   httpGet: () => {}, syncTimetable: () => {}, permissions: () => '{}', request: () => {}, testAlert: () => {}, openUrl: () => {},
-  systemBars: () => {}, vibrate: () => {}, version: () => 'test', pinWidget: () => false, exit: () => {}, leftHome: () => {}, setReminder: () => {},
+  systemBars: () => {}, vibrate: () => {}, version: () => 'test', pinWidget: () => false, exit: () => {}, leftHome: () => {}, forgetTrip: () => {}, setReminder: () => {},
 };
 
 function random(seed: number) {
@@ -35,10 +36,10 @@ const clock = (date: string, min: number) => vi.setSystemTime(epochOf(date, min)
 /** A fresh start of the app: only what is on the disk survives. */
 async function start(): Promise<App> {
   vi.resetModules();
-  const st = await import('./store.ts'), act = await import('./actions.ts'), tap = await import('./now.ts');
+  const st = await import('./store.ts'), act = await import('./actions.ts'), tap = await import('./now.ts'), nav = await import('./nav.ts');
   tap.applyAnswers();
   st.commit({});
-  return { st, act, tap };
+  return { st, act, tap, nav };
 }
 
 beforeEach(() => { disk.clear(); told = null; vi.useFakeTimers(); vi.stubGlobal('window', { GoLocalNative: phone }); });
@@ -97,8 +98,9 @@ function anyTrain(tt: Timetable, date: string, from: string, to: string, at: num
   });
 }
 
-const SCREENS = ['leave', 'ways', 'walk', 'wait', 'look', 'ride', 'hop', 'next', 'platform', 'unsure', 'ask', 'stand', 'near', 'seat', 'sit', 'down', 'stuck', 'done'];
+const SCREENS = ['leave', 'ways', 'walk', 'wait', 'look', 'ride', 'hop', 'next', 'platform', 'unsure', 'ask', 'bag', 'stand', 'near', 'seat', 'sit', 'down', 'stuck', 'done'];
 const seen = new Map<string, number>();
+let switched = 0;
 /** The new screens: always exactly one, about a train of the plan, and every way it offers can be caught. */
 function checkScreen(app: App) {
   const s = app.st.getState(), t = app.st.tripOf(s);
@@ -125,10 +127,35 @@ function checkScreen(app: App) {
   }
 }
 
+const MAIN = ['off', 'early', 'leave', 'office', 'reached', 'running'];
+/** The bar at the bottom is there on every main screen and on no other. The arrow or Back leads to a main screen, and never out of the app from a trip. */
+function checkWays(app: App) {
+  const { nav, st } = app, s = st.getState(), v = nav.viewOf(s), m = nav.momentOf(s, v), busy = nav.isBusy(v, m), info = { now: s.now, v, m, x: s.session };
+  if (busy === (MAIN.includes(v) || /^(leave|done)/.test(m))) fail('the bar at the bottom is on the wrong screens', info);
+  if (busy !== (nav.onTheWay(s) && !(s.away && v === 'running'))) fail('the trip is not where the app thinks', info);
+  if (s.away && (!s.session || s.session.done)) fail('he is away from a trip that is over', info);
+  if (v === 'running' && nav.isBusy(v, m)) fail('no bar on the main screen', info);
+}
+/** Goes back until the app would close, and looks where he is then. Afterwards everything is as before. */
+function backToMain(app: App) {
+  const { nav, st } = app, was = st.getState(), at = nav.viewOf(was);
+  let n = 0;
+  for (; n < 6 && nav.goBack(); n++);
+  const s = st.getState(), v = nav.viewOf(s), info = { now: s.now, at, v, n, x: was.session };
+  if (n === 6) fail('Back never ends', info);
+  if (s.page || s.sheet || s.tab !== 'today') fail('something still lies on the main screen', info);
+  if (!MAIN.includes(v) && !/^(leave|done)/.test(nav.momentOf(s, v))) fail('Back ends on a screen that is not a main screen', info);
+  // A trip with a train goes on, whatever he presses.
+  if (was.session?.option && !was.session.done && nav.onTheWay(was) && nav.momentOf({ ...was, away: null }, 'plan') !== 'ways' && s.session !== was.session) fail('Back has changed the trip', info);
+  st.commit({ session: was.session, tab: was.tab, page: was.page, sheet: was.sheet, away: was.away, snack: was.snack });
+}
+
 function check(app: App, schedule: { offNow: boolean }) {
   const s = app.st.getState(), x = s.session, t = app.st.tripOf(s);
   if (x && x.date !== s.date) fail('a trip of another day', x);
   checkScreen(app);
+  checkWays(app);
+  if (x?.stopped && (!x.done || x.option || !x.seen)) fail('a stopped trip still runs', x);
   const running = !schedule.offNow && !!x && !x.done;
   if (x && !x.done && !!x.off !== schedule.offNow) fail('the trip does not know that the schedule is off', x);
   if (t) {
@@ -194,6 +221,7 @@ async function day(r: Random, date: string, base: Timetable) {
   if (offNow) offFrom = 0;
   clock(date, opened);
   let app = await start();
+  let stopped = -1; // since when he has stopped a trip and begun no new one
   const before = app.st.getState().trips.length, log: string[] = [];
   for (let m = opened; m <= 1380; m++) {
     clock(date, m);
@@ -202,6 +230,27 @@ async function day(r: Random, date: string, base: Timetable) {
     const act = (name: string, f: () => void) => { log.push(`${m} ${name}`); f(); };
     try {
       check(app, { offNow });
+      if (r.chance(0.02)) backToMain(app);
+      // Around in the app, also where he should not be able to get lost.
+      if (r.chance(0.02)) {
+        const { nav } = app, n = r.int(0, 6);
+        if (n === 0) act('nav back', () => nav.goBack()); else if (n === 1) act('nav today', () => nav.goTab('today')); else if (n === 2) act('nav trips', () => nav.goTab('trips'));
+        else if (n === 3) act('nav open', () => nav.openTrip()); else if (n === 4) act('nav days', () => app.act.openPage({ name: 'days' })); else if (n === 5) act('nav more', () => app.act.openSheet({ name: 'more', tab: 'help' })); else act('nav where', () => app.act.openSheet({ name: 'notOnTrain' }));
+        if (n < 2 || n === 3) { const v = nav.viewOf(app.st.getState()), y = app.st.getState(); if (n && (y.page || y.sheet || y.tab !== 'today')) fail('an old screen is still there', { n, v }); if (n === 1 && nav.isBusy(v, nav.momentOf(y, v)) && v !== 'pickhome') fail('Today does not show the main screen', { v }); }
+      }
+      if (!offNow && r.chance(0.002) && app.st.getState().session && !app.st.getState().session!.done) {
+        const old = app.st.getState();
+        act('STOP', () => app.nav.stopTrip());
+        const y = app.st.getState(), v = app.nav.viewOf(y);
+        if (y.page || y.sheet || y.away || y.tab !== 'today' || !['leave', 'office'].includes(v) || app.nav.onTheWay(y) || y.trips !== old.trips) fail('Stop does not end on a clean main screen', { v, y: y.session });
+        if (r.chance(0.3)) { act('take the stop back', () => app.act.undo()); if (JSON.stringify(app.st.getState().session) !== JSON.stringify(old.session)) fail('Undo does not bring the trip back', old.session); } else stopped = m;
+      }
+      else if (stopped >= 0) {
+        const y = app.st.getState(), v = app.nav.viewOf(y);
+        if (y.session && !y.session.done) stopped = -1; // he has begun a new one, or switched the day off and on
+        else if (!offNow && (v !== (m < 660 && y.session?.stopped ? 'office' : 'leave') && v !== 'reached')) fail('after Stop it does not stay on the main screen', { m, v, x: y.session });
+        else if (v === 'office' && r.chance(0.02)) { act('start again', () => app.nav.startAgain()); if (app.nav.viewOf(app.st.getState()) === 'office') fail('Start again does nothing', {}); stopped = -1; }
+      }
       const s = app.st.getState(), x = s.session, t = app.st.tripOf(s);
       if (r.chance(0.002)) {
         // The switch: in the app, or on the widget while the app is in the background.
@@ -224,7 +273,7 @@ async function day(r: Random, date: string, base: Timetable) {
         if (!x.option && x.dir === 'home' && !x.needChoice) {
           const w = eveningOptions({ tt: s.tt, date, leftAt: x.startedAt, settings: s.settings, live: s.live, now: m, at: m > x.startedAt + 13 ? m : undefined }), l = [w.seat, w.direct].filter((o): o is Option => !!o);
           if (l.length && r.chance(0.4)) act('way home', () => app.act.take(r.pick(l)));
-          else if (r.chance(0.02)) act('back', () => app.act.goBack());
+          else if (r.chance(0.02)) act('back', () => app.nav.goBack());
         } else if (x.needChoice || !x.option) {
           const l = app.st.choicesOf(s);
           if (l.length && r.chance(0.15)) act('choice', () => app.act.take(r.pick(l)));
@@ -253,13 +302,32 @@ async function day(r: Random, date: string, base: Timetable) {
         // The new screens: he taps what the screen of this minute offers, or takes a rare way through Help.
         if (t && app.st.getState().session === x && r.chance(0.12)) {
           const T = app.tap, n = T.nowOf(s, t), tapIt = (name: string, f: () => void) => act(`${n.id}: ${name}`, f), dest = t.option.legs[n.leg]!.to;
+          const quickerTap = () => {
+            const q = T.quickerOf(s);
+            if (!q) return;
+            const all = [...q.best, ...q.stops.flatMap((y) => y.trains)], info = { now: s.now, q };
+            for (const y of all) {
+              const b = y.option.legs[1]!, tr = s.tt.trips.find((z) => z.id === b.tripId && runsOn(z, s.date));
+              if (!tr || isHidden(tr, s.date) || y.dep - y.arr < 2 || y.arr < s.now || y.dep !== b.dep + y.delay || b.from !== y.at || b.to !== t.option.legs.at(-1)!.to || b.tripId === q.leg.tripId) fail('a quicker train that is none', { y, ...info });
+            }
+            if (q.best.some((y) => y.diff > 5)) fail('too late for the quicker list', info);
+            if (q.stay && r.chance(0.4)) { tapIt('stay in', () => T.stayIn()); if (app.st.getState().session!.stay || app.st.tripOf(app.st.getState())!.ev.reachStation !== q.reach) fail('staying does not bring the old plan back', { x: app.st.getState().session, q }); }
+            else if (all.length) {
+              const y = r.pick(all);
+              tapIt(`quicker by ${y.leg.dep} from ${y.at}`, () => T.switchTo(y));
+              const z = app.st.tripOf(app.st.getState())!;
+              if (z.option.legs.length !== 2 || z.option.legs[1]!.tripId !== y.leg.tripId || z.ev.reachStation !== y.reach || z.phase !== 'ride1' && z.phase !== 'change') fail('the quicker train is not the plan', { y, z, q });
+              switched++;
+            }
+          };
           const of: Partial<Record<typeof n.id, (() => void)[]>> = {
             ways: [() => { const l = T.waysOf(s); if (l.length) tapIt('way', () => T.pickWay(r.pick(l).option)); }], walk: [() => tapIt('station', () => T.atStation())],
             wait: [() => tapIt('on', () => T.gotOn(n.leg))], next: [() => tapIt('on', () => T.gotOn(n.leg))], unsure: [() => tapIt('on', () => T.gotOn(n.leg))],
             look: [() => tapIt('mine', () => T.boardIsMine()), () => tapIt('other', () => T.boardIsOther())], platform: [() => tapIt('pf', () => T.platformWas(r.pick(['1', '3', null])))],
             hop: [() => tapIt('off', () => T.gotDown()), () => tapIt('could not', () => T.couldNotGetDown())], ask: [() => tapIt('sits', () => T.sits()), () => tapIt('stands', () => T.stands())],
-            stand: [() => tapIt('seat', () => T.gotSeat()), () => tapIt('bag', () => T.toggleBag())], near: [() => tapIt('not yet', () => T.stands())],
-            seat: [() => tapIt('at', () => T.seatWasAt(r.pick(['NEU', 'TAPG', 'JNJ']))), () => tapIt('ok', () => T.seatDone())], sit: [() => tapIt('crowd', () => app.act.tellCrowd(2))],
+            bag: [() => tapIt('bag up', () => T.bagIs(true)), () => tapIt('no bag', () => T.bagIs(false))],
+            stand: [() => tapIt('seat', () => T.gotSeat()), () => tapIt('bag', () => T.bagIs(true)), quickerTap], near: [() => tapIt('not yet', () => T.stands())],
+            seat: [() => tapIt('at', () => T.seatWasAt(r.pick(['NEU', 'TAPG', 'JNJ']))), () => tapIt('ok', () => T.seatDone())], sit: [() => tapIt('crowd', () => app.act.tellCrowd(2)), quickerTap], ride: [quickerTap],
             down: [() => tapIt('off', () => T.gotDown()), () => tapIt('could not', () => T.couldNotGetDown())], stuck: [() => tapIt('out', () => T.outThere())],
             done: [() => tapIt('easy', () => T.outWas(r.pick(['easy', 'push']))), () => tapIt('earlier', () => T.ringEarlier(r.chance(0.5))), () => tapIt('downs', () => T.saveDowns(r.pick([[], ['NEU'], ['TAPG', 'NEU']])))],
           };
@@ -299,5 +367,6 @@ describe('days at random', () => {
     expect(trips).toBeGreaterThan(DAYS / 5);
   }, 60000 + DAYS * 5000);
   // 'near' needs three trips with a seat at the same station in the same train: see now.test.ts.
+  it('these days have used the quicker trains', () => { expect(switched).toBeGreaterThan(3); });
   it('these days have shown every screen', () => { expect(SCREENS.filter((x) => x !== 'near' && !seen.has(x))).toEqual([]); });
 });

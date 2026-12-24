@@ -42,5 +42,7 @@ export type { MapStop, SeatHope, Way } from './ways.ts';
 export { couldNot, outAt, endsEarly, stuckText } from './stuck.ts';
 export { seatPattern, standGrid, seatOrSoon } from './pattern.ts';
 export type { SeatOrSoon, SeatPattern, StandGrid } from './pattern.ts';
+export { quicker, quickerTargets, stayOn, takeSwitch } from './quicker.ts';
+export type { Quicker, QuickStop, Switch } from './quicker.ts';
 export { screenOf, legFor } from './now.ts';
 export type { Now, ScreenId } from './now.ts';

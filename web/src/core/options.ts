@@ -168,7 +168,13 @@ export function finder(a: { tt: Timetable; date: string; settings: Settings; liv
       return !r.hidden && !skip.has(r.trip.id) && dep < at && dep >= at - minutes && delay(r, from).source === 'none';
     }).map((run) => option(dir, 'direct', [{ run, from, to }]));
 
-  return { viaStart, single, viaEnd, unsure, rest, fastest, effDep };
+  /** All trains from there to there from this minute on, by real departure. */
+  const direct = (from: StationCode, to: StationCode, at: number): Run[] => firsts(from, to, at);
+  /** His train to a station on the way, then another one. `min`: so many minutes are enough for him there. */
+  const change = (dir: Dir, a1: { run: Run; from: StationCode }, b1: { run: Run; from: StationCode }, to: StationCode, min: number): Option =>
+    ({ ...option(dir, 'via', [{ ...a1, to: b1.from }, { ...b1, to }]), gap: min });
+
+  return { viaStart, single, viaEnd, unsure, rest, fastest, effDep, direct, change };
 }
 
 /** office or home time, with delays when we know them */

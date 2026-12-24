@@ -7,6 +7,8 @@ export interface Native {
   testAlert(id?: string): void; openUrl(url: string): void; systemBars(dark: boolean): void; vibrate(ms: number): void;
   version(): string; pinWidget(): boolean; exit(): void;
   locate(reqId: string): void; leftHome(): void; setReminder(json: string): void;
+  /** The trip is stopped or begins again at home: its notifications go, and what he told about it is forgotten. */
+  forgetTrip(): void;
   saveFile(name: string, json: string): void; openFile(): void; checkUpdate(): void; installUpdate(): void;
 }
 export type NativeEvent = 'resume' | 'today' | 'timetable' | 'permissions' | 'open' | 'back' | 'file' | 'update';
@@ -44,7 +46,7 @@ const web: Native = {
   request: (w) => log('request', w), testAlert: (id) => log("testAlert", id), openUrl: (u) => { log('openUrl', u); },
   systemBars: (d) => log('bars', d), vibrate: (m) => log('vibrate', m), version: () => 'web', pinWidget: () => false, exit: () => log('exit'),
   locate(id) { log('locate'); const p = window.__mock?.place?.() ?? { ok: false, why: 'off' }; setTimeout(() => window.__golocal!.place(id, JSON.stringify(p)), 10); },
-  leftHome: () => log('leftHome'), setReminder: (j) => { log('reminder', j); if (j) localStorage.setItem('gl:remind', j); else localStorage.removeItem('gl:remind'); },
+  leftHome: () => log('leftHome'), forgetTrip: () => log('forgetTrip'), setReminder: (j) => { log('reminder', j); if (j) localStorage.setItem('gl:remind', j); else localStorage.removeItem('gl:remind'); },
   saveFile(name, j) { log('saveFile', name, j); setTimeout(() => window.__golocal!.event('file', '{"ok":true}'), 20); },
   openFile() { log('openFile'); const t = window.__mock?.file; setTimeout(() => window.__golocal!.event('file', JSON.stringify(t ? { ok: true, text: t } : { ok: false })), 20); },
   checkUpdate() { log('checkUpdate'); setTimeout(() => window.__golocal!.event('update', JSON.stringify(window.__mock?.update ?? { available: false, error: null })), 20); },
