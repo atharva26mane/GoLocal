@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The colours of the steps, the same as in logic/Step.kt -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#1238E8" />
+    <corners android:radius="24dp" />
+</shape>

@@ -1,6 +1,7 @@
 package com.badshah.golocal
 
 import android.content.Context
+import android.net.Uri
 import android.os.SystemClock
 import com.badshah.golocal.logic.Alert
 import com.badshah.golocal.logic.AlertState
@@ -14,8 +15,10 @@ import com.badshah.golocal.logic.LineInfo
 import com.badshah.golocal.logic.LiveReport
 import com.badshah.golocal.logic.Places
 import com.badshah.golocal.logic.Reminder
+import com.badshah.golocal.logic.Reply
 import com.badshah.golocal.logic.SafeHttp
 import com.badshah.golocal.logic.StepChange
+import com.badshah.golocal.logic.Tap
 import com.badshah.golocal.logic.TrainRef
 import com.badshah.golocal.logic.Wake
 import com.badshah.golocal.logic.WatchEngine
@@ -87,20 +90,36 @@ internal class AlertRunner(
 
     private fun post(alerts: List<Alert>): List<Alert> {
         if (alerts.isNotEmpty()) {
-            val vibrate = Phone.engine(context).vibrate
-            for (alert in alerts) Notifier.post(context, alert, vibrate)
+            val engine = Phone.engine(context)
+            for (alert in alerts) Notifier.post(context, alert, engine.voice(alert.kind))
         }
         return alerts
     }
 
-    /** Brings the lock-screen step up to date. */
-    private fun step() {
-        val change = change { engine, now, s -> engine.stepChange(now, clock.millis(), s, Notifier.stepIsThere(context)) }
-        when (change) {
-            is StepChange.Show -> Notifier.showStep(context, change.note, now().toLocalDate(), clock.zone)
+    /**
+     * Brings the lock-screen step and the widget up to date. The widget is drawn again only when its step
+     * is another one. All under the lock: a button and an alarm in the same second must not leave the older step on the screen.
+     */
+    private fun step() = synchronized(LOCK) {
+        val hasWidget = SwitchWidget.isThere(context)
+        val (step, note, isNew) = change { engine, now, s ->
+            val (step, after) = engine.stepChange(now, clock.millis(), s, Notifier.stepIsThere(context))
+            val note = if (hasWidget) engine.note(now, clock.millis(), after) else null
+            Triple(step, note, note?.key != after.widgetShown) to after.copy(widgetShown = note?.key)
+        }
+        when (step) {
+            is StepChange.Show -> Notifier.showStep(context, step.note, now().toLocalDate(), clock.zone)
             StepChange.Remove -> Notifier.removeStep(context)
             StepChange.Keep -> Unit
         }
+        if (hasWidget && isNew) SwitchWidget.show(context, note)
+    }
+
+    /** A new day, or a step that no other alarm brought. */
+    fun widget() {
+        step()
+        SwitchWidget.refresh(context)
+        schedule()
     }
 
     /** Phone restarted, app updated, or time zone changed. */
@@ -119,6 +138,9 @@ internal class AlertRunner(
 
     /** The plan, the switch of today or the calendar changed. */
     fun planChanged() {
+        // The page has all answers of the buttons, and its plan says what counts now.
+        if (Phone.taps(context).isEmpty()) change { engine, now, s -> Unit to engine.handedOver(now, s) }
+        for (what in change { engine, now, s -> engine.settled(now, s) to s }) Notifier.answered(context, what)
         if (Events.visible) change { engine, now, s -> Unit to engine.looked(now, s) }
         step()
         schedule()
@@ -126,6 +148,7 @@ internal class AlertRunner(
 
     /** He opened the app, so he has seen everything. */
     fun opened() {
+        Notifier.seen(context)
         change { engine, now, s -> Unit to engine.looked(now, engine.answered(now, s)) }
         step()
         schedule()
@@ -137,19 +160,55 @@ internal class AlertRunner(
         schedule()
     }
 
-    /** The button "Left home", in the alert and in the app. */
+    /** The page got a live report. The closed app then knows the delay without asking again. */
+    fun pageHeard(url: String, reply: HttpReply) {
+        val address = Uri.parse(url)
+        if (address.path != "/api/live") return
+        val train = address.getQueryParameter("train") ?: return
+        val report = LiveReport.parse(train, reply.status, reply.body, clock.millis())
+        if (report.delay == null) return
+        val moved = change { engine, now, s -> engine.pageHeard(now, s, train, report).let { (it.seen[train]?.delay != s.seen[train]?.delay) to it } }
+        if (!moved) return
+        step()
+        schedule()
+    }
+
+    /** "I left" in the app. */
     fun leftHome() {
         // The web part reads it the next time: he is on his way.
         store.set(LEFT, Json.write(now().toLocalDate().toString()))
-        change { engine, now, s -> Unit to engine.answered(now, s) }
+        change { engine, now, s -> Unit to engine.told(now, s, Tap.LEFT, null) }
         Notifier.cancel(context, Notifier.ID_LEAVE)
+        step()
         schedule()
+    }
+
+    /**
+     * A button that he pressed outside the app: in an alert, on the lock-screen step or on the widget. It is saved for the
+     * page first. [from]: where the button was.
+     */
+    fun told(what: String, tripId: String?, from: Int) {
+        if (what !in Tap.ALL) return
+        val now = now()
+        val saved = Phone.taps(context).add(Tap(now.toLocalDate(), now.hour * 60 + now.minute, what, tripId))
+        val reply = change { engine, at, s -> engine.reply(at, what, tripId) to engine.told(at, s, what, tripId) }
+        Notifier.answered(context, what)
+        if (!saved) {
+            Notifier.reply(context, Reply("Not saved", "The phone is full. Please tap it again in GoLocal.", true))
+        } else if (reply.stays || (from != Notifier.ID_STEP && from != Notifier.ID_WIDGET)) {
+            // The step and the widget show by themselves that it went on.
+            Notifier.reply(context, reply)
+        }
+        step()
+        schedule()
+        // He pressed it while the app is open: the page takes it over now and not only the next time.
+        if (Events.visible) Events.send("resume", "")
     }
 
     /** The button "I'm on it". */
     fun onIt(tripId: String) {
         Places.answered(store.get(Places.KEY), now().toLocalDate(), tripId, Places.ON)?.let { store.set(Places.KEY, it) }
-        change { engine, _, s -> Unit to engine.onIt(s) }
+        change { engine, _, s -> Unit to engine.onIt(s, tripId) }
         Notifier.cancel(context, Notifier.ID_PLACE)
         step()
         schedule()
@@ -161,7 +220,7 @@ internal class AlertRunner(
         val alert = engine.reminderDue(now())
         // One time only. The bell in the list goes out with it.
         store.remove(Reminder.KEY)
-        if (alert != null) Notifier.post(context, alert, engine.vibrate)
+        if (alert != null) Notifier.post(context, alert, engine.voice(alert.kind))
         schedule()
         WakeLog.add(context, Wake.REMINDER, 0, began)
         return alert

@@ -8,6 +8,7 @@ import {
 } from '../core/index.ts';
 import { httpGet, locate } from '../bridge.ts';
 import { KEEP_PLACES } from './saved.ts';
+import { nowOf, waysOf } from './now.ts';
 import { choicesOf, clockMs, commit, ctxOf, getState, isOn, nextLeg, onCommit, tripOf, type State } from './store.ts';
 
 type Target = { tripId: string; line: string };
@@ -22,7 +23,13 @@ function targetsOf(s: State): Target[] {
   if (s.page?.name === 'aboard' && isOn(s)) return s.page.station ? guessTrains({ ...ctxOf(s), live: undefined, dir: s.page.dir, where: s.page.where, station: s.page.station }).map((g) => ({ tripId: g.tripId, line: g.line })) : [];
   if (!s.session || s.session.done || !isOn(s)) return [];
   const trip = tripOf(s);
-  if (trip) return liveTargets(trip.session, trip.option, trip.ev, s.now);
+  if (trip) {
+    const own = liveTargets(trip.session, trip.option, trip.ev, s.now);
+    // "Which way today?" is open: the first train of every way, so that no late one is offered as on time.
+    if (nowOf(s, trip).id !== 'ways') return own;
+    const more = waysOf(s).flatMap((w) => liveTargets(s.session, w.option, null, s.now).slice(0, 1));
+    return [...own, ...more].filter((t, i, l) => l.findIndex((x) => x.tripId === t.tripId) === i).slice(0, 7);
+  }
   // While he picks: the first two ways, trains that should have left but may be late, and the first trains of the other ways.
   const seen = new Set<string>(), list = choicesOf(s), of = (o: Option) => liveTargets(s.session, o, null, s.now);
   return [...list.slice(0, 2).flatMap(of), ...lateCandidates({ ...ctxOf(s), session: s.session }), ...list.slice(2).flatMap((o) => of(o).slice(0, 1))]

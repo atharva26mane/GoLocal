@@ -37,7 +37,16 @@ export interface Settings {
   passUntil: string;
   /** new versions of the app go in by themselves while the phone charges */
   autoUpdate: boolean;
+  // ---- V3 ----
+  /** how each alert calls him. Only 'down' rings unless he changes it */
+  sounds: Record<AlertId, Sound>;
+  /** minutes before his station that "Get down" calls him */
+  downLead: { office: number; home: number };
 }
+export type AlertId = 'leave'|'board'|'down'|'late'|'ask';
+export type Sound = 'ring'|'vibrate'|'silent';
+/** The four ways he knows. 'other': a change somewhere else */
+export type WayId = 'direct'|'panvel'|'thane'|'nerul'|'vashi'|'other';
 export type DayKind = 'leave'|'holiday'|'work';
 export interface DayMark { kind: DayKind; officeBy?: number }
 export type Days = Record<string, DayMark|undefined>;
@@ -70,7 +79,7 @@ export interface Leg {
   mayNotRun?: boolean;
 }
 /** via: way home with a train that ends before Khandeshwar and a second one from a station on the way */
-export type OptionKind = 'seat'|'direct'|'nerul'|'via';
+export type OptionKind = 'seat'|'direct'|'nerul'|'vashi'|'via';
 export interface Option {
   id: string; dir: Dir; kind: OptionKind; legs: Leg[];
   changes: number; changeMins: number[];     // minutes between legs
@@ -124,6 +133,8 @@ export interface Session {
   crowd?: CrowdNote[];
   /** where and when he got his seat. The station where he got in: a seat from the start */
   seatAt?: StationCode; seatT?: number;
+  /** the minute he tapped "I got a seat", which stays when he corrects the station */
+  seatTap?: number;
   out?: OutAnswer;
   /** where the short train went on from Panvel or Thane, as he read it on the board */
   became?: Became;
@@ -139,6 +150,28 @@ export interface Session {
   keep?: string;
   /** minute when the current option was chosen */
   chosenAt?: number;
+  /** he has picked his way for this trip (or missed a train after it), so "Which way today?" is over */
+  way?: true;
+  /** his bag is on the rack */
+  bag?: boolean;
+  /** he has answered or skipped "On which platform was it?" */
+  pfAsked?: true;
+  /** he has checked the station where he got his seat */
+  seatOk?: true;
+  /** stations where many people got down, his own words */
+  downs?: StationCode[];
+  /** he could not get down: where that was, and the plan the app worked out. Gone again when he is on the way back */
+  stuck?: Stuck;
+  /** he missed his stop on this trip. Stays, for the record and the question "Ring earlier?" */
+  overshot?: { at: StationCode; tripId: string };
+  /** trains of this trip that he has left behind, when the plan had to start again on the way (missed stop, train ended early). For the record */
+  before?: Before;
+  /** first minute he can take a train at `from`, when he is still on the way to it */
+  fromAt?: number;
+  /** minute when he tapped "I left" */
+  leftAt?: number;
+  /** "Platform changed": what he told about the train he waits for */
+  pfNow?: { tripId: string; no: string };
   /** last delay seen per train, so the trip record is right after the live report is gone */
   delays?: Record<string, number>;
 }
@@ -147,10 +180,19 @@ export type CrowdLevel = 1|2|3|4;
 export interface CrowdNote { at: StationCode; t: number; level: CrowdLevel }
 /** getting down: easy, he had to push, he could not */
 export type OutAnswer = 'easy'|'push'|'stuck';
+export interface Stuck {
+  tripId: string; at: StationCode;
+  /** the next stop of that train, when it comes there, and whether the train ends there */
+  next: StationCode; arr: number; ends: boolean;
+  /** from `next` to where he wants to go. Null: nothing found, then cab or bus */
+  option: Option|null;
+}
+/** `main`: the long train and what he told about it. Missing when the long train is still to come. */
+export interface Before { legs: Leg[]; kind: OptionKind; main?: Leg; seat?: Session['seat']; sameTrain?: Session['sameTrain']; notes?: TripNotes }
 /** dep null: he only knows that it went somewhere else */
 export interface Became { to: StationCode; dep: number|null }
 /** What a trip teaches beyond its times. Every field only when he told it. */
-export interface TripNotes { crowd?: CrowdNote[]; seatAt?: StationCode; /** minutes he stood */ stood?: number; out?: OutAnswer; became?: Became; pf?: string }
+export interface TripNotes { crowd?: CrowdNote[]; seatAt?: StationCode; /** minutes he stood */ stood?: number; out?: OutAnswer; became?: Became; pf?: string; downs?: StationCode[]; overshot?: StationCode }
 export interface TripRecord extends TripNotes {
   id: string; date: string; dir: Dir; kind: OptionKind;
   trains: { tripId: string; dep: number; from: StationCode }[];
@@ -188,6 +230,12 @@ export interface WatchDay {
   /** extra sentences for the leave alert, e.g. "Today is Christmas." "Your train pass ends on Monday." */
   extra: string[];
   holiday?: string|null;
+  /** "Get down": where, and the words when he could not, e.g. "Get down at Thane 8:36. The 8:41 brings you back to Digha Gaon, 8:46." */
+  down?: { station: StationCode; bag: boolean; stuck: string|null }|null;
+  /** today only: what he has said on the running trip (session.said, and 'seat:99018' when he sits), so the card and the widget follow his taps in the app */
+  said?: string[];
+  /** ask "Was it easy to get down?" once after the trip */
+  ask?: boolean;
   /** words of the alert "Look at the board" when the first train comes in, null: no question there */
   board?: string|null;
   /** why it is off, for the widget */
@@ -197,5 +245,8 @@ export interface WatchWeek {
   v: 2; days: WatchDay[]; routine: WatchDay;
   changeMin: number; lateAlertMin: number; leaveLeadMin: number; lastCallMin: number; alerts: boolean; vibrate: boolean;
   lockStep: boolean; location: 'off'|'open'|'always'; walkEndMin: { office: number; home: number };
+  sounds?: Record<AlertId, Sound>; downLead?: { office: number; home: number };
 }
+/** Taps on buttons of notifications and of the widget while the app was closed. Android adds them to the key 'answers', the web part applies them in order and empties it. */
+export interface Answer { date: string; at: number; what: 'left'|'on'|'off'|'stuck'|'thane'|'elsewhere'|'seat'|'easy'|'push'; tripId?: string }
 export interface Backup { app: 'GoLocal'; v: 1; savedAt: string; settings: Settings; trips: TripRecord[]; learn: Record<string, { same: number; changed: number }>; days: Days; contacts: Contact[]; asked: Record<string, true> }

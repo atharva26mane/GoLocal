@@ -15,6 +15,9 @@ const digits = (phone: string) => phone.replace(/\D/g, '');
 function textFor(s: State, kind: MessageKind): string {
   const p = prefs(s), t = tripOf(s), first = !t || s.session!.needChoice ? choicesOf(s)[0] : null;
   if (first) return messageFor(kind, chooseOption(s.session!, first, s.now), evaluate(first, s.live, s.tt, s.date, s.now, p), p, s.now);
+  // He could not get down: the time of the way back counts, not that of the old plan.
+  const x = s.session!.stuck;
+  if (x) return messageFor(kind, { ...s.session!, option: x.option, stuck: undefined }, x.option && evaluate(x.option, s.live, s.tt, s.date, s.now, p), p, s.now);
   return messageFor(kind, s.session!, t?.ev ?? null, p, s.now);
 }
 export function TellSheet() {

@@ -8,6 +8,7 @@ import android.os.UserManager
 import android.util.Log
 import com.badshah.golocal.logic.KvStore
 import com.badshah.golocal.logic.SafeHttp
+import com.badshah.golocal.logic.TapBox
 import com.badshah.golocal.logic.Timetable
 import com.badshah.golocal.logic.Wake
 import com.badshah.golocal.logic.WatchEngine
@@ -22,7 +23,9 @@ class GoLocalApp : Application() {
         super.onCreate()
         Notifier.createChannels(this)
         // Before the first unlock after a restart the saved files cannot be read. See LockedReceiver.
-        if (Phone.isUnlocked(this)) Phone.seedTimetable(this)
+        if (!Phone.isUnlocked(this)) return
+        Phone.seedTimetable(this)
+        if (Notifier.hasOldChannels(this) && Watches.hasSounds(Phone.store(this))) Notifier.dropOldChannels(this)
     }
 }
 
@@ -38,6 +41,9 @@ internal object Phone {
     private const val SEED_VERSION = "seed_version"
 
     val background: ExecutorService = Executors.newCachedThreadPool()
+
+    /** His buttons, one after the other, so that two fast taps keep their order. */
+    val buttons: ExecutorService = Executors.newSingleThreadExecutor()
     val http = SafeHttp("GoLocal/${BuildConfig.VERSION_NAME} (Android)")
 
     @Volatile
@@ -46,6 +52,12 @@ internal object Phone {
     fun store(context: Context): KvStore = files ?: synchronized(this) {
         files ?: KvStore(File(context.applicationContext.filesDir, "kv")).also { files = it }
     }
+
+    @Volatile
+    private var box: TapBox? = null
+
+    /** The answers of the buttons. Only one of these may exist, see [TapBox]. */
+    fun taps(context: Context): TapBox = box ?: store(context).let { store -> synchronized(this) { box ?: TapBox(store).also { box = it } } }
 
     private class Table(val stamp: Long, val table: Timetable?)
 

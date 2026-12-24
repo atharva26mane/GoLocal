@@ -5,7 +5,7 @@
 # Runs only after all tests are green. The texts in latest.json come from tools/ci/notes.json.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-version="2.0.$GITHUB_RUN_NUMBER"
+version="2.1.$GITHUB_RUN_NUMBER"
 apk="$GOLOCAL_OUT/apk/GoLocal-$version.apk"
 [ -f "$apk" ] || { echo "$apk is missing"; exit 1; }
 

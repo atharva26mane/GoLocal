@@ -10,11 +10,13 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.RemoteViews
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
@@ -23,6 +25,7 @@ import com.badshah.golocal.logic.Alert
 import com.badshah.golocal.logic.AlertState
 import com.badshah.golocal.logic.Answers
 import com.badshah.golocal.logic.Ask
+import com.badshah.golocal.logic.Button
 import com.badshah.golocal.logic.DayMark
 import com.badshah.golocal.logic.Fix
 import com.badshah.golocal.logic.Health
@@ -31,17 +34,25 @@ import com.badshah.golocal.logic.LineInfo
 import com.badshah.golocal.logic.LiveReport
 import com.badshah.golocal.logic.Places
 import com.badshah.golocal.logic.Reminder
+import com.badshah.golocal.logic.Sound
+import com.badshah.golocal.logic.Sounds
+import com.badshah.golocal.logic.Step
 import com.badshah.golocal.logic.StepNote
 import com.badshah.golocal.logic.SyncLog
+import com.badshah.golocal.logic.Tap
+import com.badshah.golocal.logic.TapBox
 import com.badshah.golocal.logic.Timetable
 import com.badshah.golocal.logic.TodayOverride
 import com.badshah.golocal.logic.Trip
 import com.badshah.golocal.logic.Update
+import com.badshah.golocal.logic.Voice
 import com.badshah.golocal.logic.Wake
 import com.badshah.golocal.logic.Watches
+import com.badshah.golocal.logic.Way
 import com.badshah.golocal.logic.WidgetText
 import com.badshah.golocal.logic.fmt
 import com.badshah.golocal.logic.isWeekend
+import com.badshah.golocal.logic.list
 import com.badshah.golocal.logic.text
 import com.badshah.golocal.logic.weekday
 import com.badshah.golocal.logic.whole
@@ -110,7 +121,7 @@ class PhoneTest {
     }
 
     private fun clean() {
-        for (key in listOf(Phone.TODAY, Phone.ALERT_STATE, Watches.DAYS, "left", Reminder.KEY, Places.KEY, Wake.KEY, Health.KEY)) store.remove(key)
+        for (key in listOf(Phone.TODAY, Phone.ALERT_STATE, TapBox.KEY, Watches.DAYS, "left", Reminder.KEY, Places.KEY, Wake.KEY, Health.KEY)) store.remove(key)
     }
 
     @After
@@ -164,9 +175,15 @@ class PhoneTest {
         assertEquals(true, may["exactAlarms"])
         assertTrue(may.text("location") in listOf("off", "open", "always"))
         assertEquals(BuildConfig.VERSION_NAME, js("GoLocalNative.version()"))
-        assertTrue(BuildConfig.VERSION_NAME, BuildConfig.VERSION_NAME.startsWith("2.0."))
+        assertTrue(BuildConfig.VERSION_NAME, BuildConfig.VERSION_NAME.startsWith("2.1."))
         js("GoLocalNative.testAlert()")
         waitFor("test alert") { titles().any { it.startsWith("Leave home now / ") } }
+        // "Get down" must ring, again and again, and one tap must end it.
+        js("GoLocalNative.testAlert('down')")
+        waitFor("get down") { titles().any { it.startsWith("Get down: Digha Gaon is next / ") } }
+        val shown = notes.activeNotifications.single { it.id == Notifier.ID_TEST }.notification
+        assertTrue("a try is no answer", shown.actions.orEmpty().all { it.title.toString() == "Stop" })
+        Notifier.cancel(app, Notifier.ID_TEST)
         // The page cannot leave our own address.
         js("location.href='https://example.com/'")
         SystemClock.sleep(1000)
@@ -254,8 +271,8 @@ class PhoneTest {
         assertTrue(said.text, said.text.endsWith("Harbour line 12 min late. Today is a test."))
         waitFor("leave alert") { titles().any { it == "Leave home now / " + said.text } }
         val shown = notes.activeNotifications.single { it.id == Notifier.ID_LEAVE }.notification
-        assertEquals(Notifier.LEAVE, shown.channelId)
-        assertEquals(listOf("Left home", "Leave today"), shown.actions.map { it.title.toString() })
+        assertEquals("the plan is older than the choice of sounds", Notifier.LEAVE, shown.channelId)
+        assertEquals(listOf("I left", "Not today"), shown.actions.map { it.title.toString() })
         shade("5-leave-alert")
         assertEquals("never twice", 0, round(first - 12).size)
         val last = round(first - 8).single()
@@ -273,20 +290,25 @@ class PhoneTest {
     fun b2_buttonsOfTheLeaveAlert() {
         usual()
         val today = LocalDate.now()
-        val alert = Alert(Alert.Kind.LEAVE, "Leave home now", "Catch the 7:23 to Panvel, platform 1.", "main", 0, "98029")
-        Notifier.post(app, alert, true)
+        val alert = Alert(
+            Alert.Kind.LEAVE, "Leave home now", "Catch the 7:23 to Panvel, platform 1.", "main", 0, "98029",
+            listOf(Button("I left", Tap.LEFT), Button("Not today", Button.NOT_TODAY)),
+        )
+        Notifier.post(app, alert, Voice(Sound.VIBRATE))
         waitFor("leave alert") { notes.activeNotifications.any { it.id == Notifier.ID_LEAVE } }
-        press(Notifier.ID_LEAVE, "Left home")
+        press(Notifier.ID_LEAVE, "I left")
         waitFor("the alert goes") { notes.activeNotifications.none { it.id == Notifier.ID_LEAVE } }
         assertNull("today stays on", store.get(Phone.TODAY))
-        assertEquals("the page can read it", "\"$today\"", store.get("left"))
+        waitFor("it says that it is saved") { titles().any { it.startsWith("Saved") } }
+        assertEquals("the page can read it", listOf("left"), answers())
+        waitFor("and is quiet again") { titles().none { it.startsWith("Saved") } }
 
-        // Today must be on before "Leave today" can switch it off.
+        // Today must be on before "Not today" can switch it off.
         store.set(Watches.DAYS, "{\"$today\":{\"kind\":\"work\"}}")
         store.set(Reminder.KEY, "{\"date\":\"$today\",\"at\":1439,\"leaveBy\":1440,\"seatDep\":1440,\"home\":1441}")
-        Notifier.post(app, alert, true)
+        Notifier.post(app, alert, Voice(Sound.VIBRATE))
         waitFor("leave alert again") { notes.activeNotifications.any { it.id == Notifier.ID_LEAVE } }
-        press(Notifier.ID_LEAVE, "Leave today")
+        press(Notifier.ID_LEAVE, "Not today")
         waitFor("today is off") { TodayOverride.parse(store.get(Phone.TODAY)) == TodayOverride(today, false) }
         waitFor("everything goes") { notes.activeNotifications.none { it.id == Notifier.ID_LEAVE } && store.get(Reminder.KEY) == null }
         val tomorrow = today.plusDays(1).atStartOfDay()
@@ -357,9 +379,68 @@ class PhoneTest {
         waitFor("the alert") { titles().any { it.startsWith(said.title) } }
         val shown = notes.activeNotifications.single { it.id == Notifier.ID_BOARD }.notification
         assertEquals(Notifier.BOARD, shown.channelId)
-        assertEquals("it rings", NotificationManager.IMPORTANCE_HIGH, notes.getNotificationChannel(Notifier.BOARD).importance)
+        assertEquals("he hears it", NotificationManager.IMPORTANCE_HIGH, notes.getNotificationChannel(Notifier.BOARD).importance)
+        assertEquals("the second one is for all other trains", "Something else", shown.actions.last().title.toString())
         shade("13-read-the-board")
         assertEquals("once", 0, round(arrives).size)
+    }
+
+    /** The last minutes of the way, with the sounds he has chosen. */
+    @Test
+    fun b9_getDown() {
+        val (_, second) = usual()
+        Events.visible = false
+        val week = Json.obj(store.get(Watches.WEEK))!!
+        val back = "Get down at Thane. The next train brings you back."
+        val last = Json.asMap(Json.asMap(week["routine"])!!.list("legs")!!.last())!!
+        val more = mapOf("down" to mapOf("station" to "DIGH", "bag" to true, "stuck" to back), "ask" to true)
+        val sounds = mapOf("leave" to "vibrate", "board" to "vibrate", "down" to "ring", "late" to "vibrate", "ask" to "silent")
+        Watches.save(store, Json.write(week + mapOf("routine" to (Json.asMap(week["routine"])!! + more), "sounds" to sounds, "downLead" to mapOf("office" to 2, "home" to 2))))
+        val arrives = Phone.engine(app).planFor(day)!!.legs.last().arr
+        store.set(Phone.ALERT_STATE, AlertState(day, leaveDone = true, lastCallDone = true, answered = true, lineDone = true).toJson())
+        round(second)
+        assertEquals("too early", 0, round(arrives - 3).size)
+        val said = round(arrives - 2).single()
+        assertEquals("Get down: Digha Gaon is next", said.title)
+        assertEquals("In 2 min. Go to the door. Take your bag from the rack.", said.text)
+        waitFor("the alert") { titles().any { it.startsWith(said.title) } }
+        val shown = notes.activeNotifications.single { it.id == Notifier.ID_DOWN }.notification
+        assertEquals(listOf("I got down", "Could not"), shown.actions.map { it.title.toString() })
+        assertTrue("it rings until he does something", shown.flags and Notification.FLAG_INSISTENT != 0)
+        val channel = notes.getNotificationChannel(Notifier.channelId(Sounds.DOWN, Sound.RING))
+        assertEquals("also when the phone is set to silent", AudioAttributes.USAGE_ALARM, channel.audioAttributes.usage)
+        assertTrue(channel.shouldVibrate())
+        assertTrue("an alarm of our own ends it", waiting().any { it.startsWith(Alarms.HUSH) })
+        assertEquals("GET DOWN ${fmt(arrives)}", stepText())
+        shade("14-get-down")
+
+        // 45 seconds later: still there, with its buttons, and quiet.
+        Notifier.hush(app, Notifier.ID_DOWN, said)
+        waitFor("it is quiet") {
+            notes.activeNotifications.any { it.id == Notifier.ID_DOWN && it.notification.flags and Notification.FLAG_INSISTENT == 0 }
+        }
+        val quiet = notes.activeNotifications.single { it.id == Notifier.ID_DOWN }.notification
+        assertEquals(Notifier.channelId(Sounds.DOWN, Sound.SILENT), quiet.channelId)
+        assertFalse(notes.getNotificationChannel(quiet.channelId).shouldVibrate())
+        assertEquals(2, quiet.actions.size)
+
+        // The real buttons. They run with the real clock, so here only what they save and what they show.
+        AlertRunner(app, clock(arrives), schedule = { }).told(Tap.STUCK, last.text("tripId"), Notifier.ID_DOWN)
+        waitFor("what to do now") { titles().any { it == "Could not get down / $back" } }
+        assertTrue(notes.activeNotifications.none { it.id == Notifier.ID_DOWN })
+        waitFor("the old way is over") { stepText() == null }
+        assertEquals(listOf("stuck"), answers())
+        assertEquals("no question after that", 0, round(arrives + 2).size)
+
+        // On another day it went well.
+        store.remove(TapBox.KEY)
+        store.set(Phone.ALERT_STATE, AlertState(day, leaveDone = true, lastCallDone = true, answered = true, lineDone = true, downDone = last.text("tripId")).toJson())
+        val asked = round(arrives + 2).single()
+        assertEquals("Was it easy to get down?", asked.title)
+        waitFor("the question") { notes.activeNotifications.any { it.id == Notifier.ID_ASK } }
+        press(Notifier.ID_ASK, "Had to push")
+        waitFor("answered") { notes.activeNotifications.none { it.id == Notifier.ID_ASK } && answers() == listOf("push") }
+        assertTrue("no alarm is left for a ring that is over", waiting().none { it.startsWith(Alarms.HUSH) })
     }
 
     @Test
@@ -388,7 +469,7 @@ class PhoneTest {
         val (first, second) = usual()
         Events.visible = false
         round(first - 13)
-        waitFor("the step") { stepText()?.startsWith("${fmt(first)} to Panvel") == true }
+        waitFor("the step") { stepText() == "LEAVE for the ${fmt(first)}" }
         val shown = notes.activeNotifications.single { it.id == Notifier.ID_STEP }.notification
         assertEquals(Notifier.STEP, shown.channelId)
         assertEquals("silent, but on the lock screen", NotificationManager.IMPORTANCE_LOW, notes.getNotificationChannel(Notifier.STEP).importance)
@@ -398,11 +479,15 @@ class PhoneTest {
         assertEquals("the clock counts to the departure", clock(first).millis(), shown.`when`)
         assertTrue(shown.extras.getBoolean("android.showChronometer") && shown.extras.getBoolean("android.chronometerCountDown"))
         assertTrue("Android takes it away by itself", shown.timeoutAfter > 0)
-        assertEquals(listOf("Missed it"), shown.actions.map { it.title.toString() })
+        assertEquals(listOf("I left", "Missed it"), shown.actions.map { it.title.toString() })
+        // His answer moves it on at once.
+        AlertRunner(app, clock(first - 12), schedule = { }).told(Tap.LEFT, null, Notifier.ID_STEP)
+        waitFor("on the platform") { stepText() == "WAIT ${fmt(first)}" }
+        assertTrue("no second notification for that", notes.activeNotifications.none { it.id == Notifier.ID_REPLY })
         round(first)
-        waitFor("riding") { stepText()?.startsWith("Get down at Panvel") == true }
+        waitFor("riding") { stepText()?.startsWith("STAY ") == true }
         round(second - 10)
-        waitFor("changing") { stepText()?.startsWith("${fmt(second)} to ") == true }
+        waitFor("changing") { stepText() == "SWITCH ${fmt(second)}" }
 
         // Swiped away: it stays away for this trip.
         notes.cancel(Notifier.ID_STEP)
@@ -415,7 +500,12 @@ class PhoneTest {
         // The look, with the real clock. The emulator's lock screen has no PIN.
         val now = LocalDateTime.now()
         val minute = now.hour * 60 + now.minute + 8
-        Notifier.showStep(app, StepNote("office", "${fmt(minute)} to Panvel, platform 1", "Khandeshwar. On time", fmt(minute), minute, minute + 70, "98029"), now.toLocalDate(), ZoneId.systemDefault())
+        val way = Way(listOf(Way.Part(5, Step.SWITCH.color), Way.Part(15, Step.LEAVE.color), Way.Part(48, Step.WAIT.color)), 5)
+        val note = StepNote(
+            "office", Step.SWITCH, "SWITCH ${fmt(minute)}", "Panvel: Thane train, platform 3. On time", "Thane ${fmt(minute)}", fmt(minute), minute, minute + 70,
+            Button("I got on", Tap.ON, "99018"), "99018", way = way,
+        )
+        Notifier.showStep(app, note, now.toLocalDate(), ZoneId.systemDefault())
         waitFor("the step again") { stepText() != null }
         shade("10-step")
         device.sleep()
@@ -505,7 +595,7 @@ class PhoneTest {
         assertNull("no widget, no midnight", times["widget"])
         assertEquals(listOf(Alarms.CHECK, Alarms.DAY, Alarms.LEAVE), waiting().sorted())
         val leave = LocalDateTime.parse(times.text("leave"))
-        assertTrue("$leave", leave.hour * 60 + leave.minute in listOf(first - 13, first - 8))
+        assertTrue("$leave", leave.hour * 60 + leave.minute in listOf(first - 13, first - 8, Phone.engine(app).planFor(leave.toLocalDate())!!.legs.last().arr - 2))
 
         // The real receivers with the real clock: nothing may crash, and the next alarms must be there afterwards.
         for (action in listOf(Alarms.DAY, Alarms.CHECK, Alarms.LEAVE, Alarms.REMIND, Alarms.WIDGET)) {
@@ -589,7 +679,7 @@ class PhoneTest {
         val answer = Json.obj(real)!!
         assertTrue(real, answer["available"] is Boolean && answer["error"] in listOf(null, "offline", "site"))
         // Our own app file passes the check, and another app does not.
-        fun update(code: Long) = Update(code, "2.0.x", Update.FOLDER + "GoLocal.apk", "0".repeat(64), 1, emptyList())
+        fun update(code: Long) = Update(code, "2.1.x", Update.FOLDER + "GoLocal.apk", "0".repeat(64), 1, emptyList())
         val mine = File(app.applicationInfo.sourceDir)
         Updates.inspect(app, update(BuildConfig.VERSION_CODE.toLong()), mine)
         fun refused(code: Long, file: File) = try {
@@ -617,6 +707,24 @@ class PhoneTest {
         assertEquals("back to normal leaves nothing behind", null, store.get(Phone.TODAY))
     }
 
+    /** During a trip: one picture for every step, in one row and in two. */
+    @Test
+    fun e3_widgetDuringATrip() {
+        val (first, second) = usual()
+        val engine = Phone.engine(app)
+        val minutes = listOf(first - 12, first - 3, first + 1, second - 5, second + 10, engine.planFor(day)!!.legs.last().arr - 1)
+        test.runOnMainSync {
+            for (minute in minutes) {
+                val c = clock(minute)
+                val note = engine.note(LocalDateTime.now(c), c.millis(), AlertState(day, leaveDone = true))!!
+                for ((layout, high) in listOf(R.layout.widget_step to 80, R.layout.widget_step_high to 170)) {
+                    picture("widget-step-${note.step.name.lowercase()}-$minute-$high", SwitchWidget.stepView(app, note, layout), app, high)
+                }
+                assertNotNull(SwitchWidget.stepViews(app, note).apply(app, FrameLayout(app)))
+            }
+        }
+    }
+
     @Test
     fun e2_widgetLooks() {
         val wed = LocalDate.of(2026, 12, 23)
@@ -634,18 +742,23 @@ class PhoneTest {
             }
             val home = app.createConfigurationContext(config)
             for ((name, words) in states) test.runOnMainSync {
-                val box = FrameLayout(home)
-                box.addView(SwitchWidget.views(home, words).apply(home, box))
-                val scale = home.resources.displayMetrics.density
-                val width = (340 * scale).toInt()
-                val height = (80 * scale).toInt()
-                box.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-                box.layout(0, 0, width, height)
-                val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                box.draw(Canvas(picture))
-                File(out, "widget-$name-${if (night) "dark" else "light"}.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                picture("widget-$name-${if (night) "dark" else "light"}", SwitchWidget.views(home, words), home, 80)
             }
         }
+    }
+
+    /** Draws the widget into a file. On the main thread. */
+    private fun picture(name: String, views: RemoteViews, home: Context, high: Int) {
+        val box = FrameLayout(home)
+        box.addView(views.apply(home, box))
+        val scale = home.resources.displayMetrics.density
+        val width = (340 * scale).toInt()
+        val height = (high * scale).toInt()
+        box.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        box.layout(0, 0, width, height)
+        val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        box.draw(Canvas(picture))
+        File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     // ---- helpers ----
@@ -693,6 +806,9 @@ class PhoneTest {
     }
 
     private fun press(id: Int, words: String) = notes.activeNotifications.single { it.id == id }.notification.actions.single { it.title.toString() == words }.actionIntent.send()
+
+    /** What the buttons have saved for the page. */
+    private fun answers(): List<String?> = (Json.parse(store.get(TapBox.KEY) ?: "[]") as List<*>).map { Json.asMap(it)?.text("what") }
 
     private fun stepText(): String? = notes.activeNotifications.firstOrNull { it.id == Notifier.ID_STEP }?.notification?.extras?.getCharSequence("android.title")?.toString()
 

@@ -4,9 +4,12 @@ import { defaultSettings, evaluate, filterTimetable, fmt, stepsFor, phase } from
 import type { Ctx, Session } from './index.ts';
 import { epochOf } from './time.ts';
 import hand from './fixtures/hand-seed.json' with { type: 'json' };
+import real from './fixtures/real-24dec.json' with { type: 'json' };
 
 /** Frozen copy, so a newly downloaded seed.json does not change what these tests check. */
 export const HAND = hand as unknown as Timetable;
+/** The real trains of Thursday 24 Dec 2026 around office hours, frozen too. */
+export const REAL = real as unknown as Timetable;
 export const THU = '2026-12-24', FRI = '2026-12-25', SAT = '2026-12-26', SUN = '2026-12-27', MON = '2026-12-28';
 export const settings = defaultSettings;
 

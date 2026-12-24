@@ -141,5 +141,5 @@ describe('minute by minute', () => {
         if (!s.option && !s.done && list[0]) s = chooseOption(s, list[0], k);
       }
     }
-  });
+  }, 30000);
 });

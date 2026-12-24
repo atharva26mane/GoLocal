@@ -1,13 +1,11 @@
+/** Which big state the day is in. Inside a trip core says which screen fits the moment (ui/now/Trip.tsx). */
 import { recordFrom, travelled } from '../core/index.ts';
-import { openPage, setSchedule } from '../state/actions.ts';
-import { dayIsOn, isOn, tripOf, useApp, type State, type Trip } from '../state/store.ts';
-import { Cards, QuietLines } from './Cards.tsx';
-import { CalendarIcon, Switch } from './kit.tsx';
-import { Choose } from './Choose.tsx';
-import { Early, Leave, Off, PickHome, Reached } from './Leave.tsx';
-import { OnTrain } from './OnTrain.tsx';
-import { Plan } from './Plan.tsx';
-import { longDate } from './text.ts';
+import { nowOf } from '../state/now.ts';
+import { isOn, tripOf, useApp, type State } from '../state/store.ts';
+import { Done } from './now/Done.tsx';
+import { DayOff, GoingHome, Night } from './now/Start.tsx';
+import { TripScreen } from './now/Trip.tsx';
+import { Ways } from './now/Ways.tsx';
 
 export type View = 'off' | 'early' | 'leave' | 'pickhome' | 'choose' | 'plan' | 'train' | 'reached';
 export function viewOf(s: State): View {
@@ -24,31 +22,26 @@ export function viewOf(s: State): View {
   if (x.needChoice || !t) return x.dir === 'home' && !x.needChoice ? 'pickhome' : 'choose';
   return t.phase === 'ride2' ? 'train' : 'plan';
 }
+/** The name of the screen he sees. A new name is a new screen, with its own colour. */
+export function momentOf(s: State, view: View): string {
+  const t = tripOf(s);
+  if ((view !== 'plan' && view !== 'train') || !t) return view;
+  const n = nowOf(s, t);
+  return `${n.id}${n.leg || ''}`;
+}
+/** Screens with a white ground need dark signs in the bar of the phone. */
+export const isLight = (moment: string) => /^(off|reached|choose|pickhome|ways|done)/.test(moment);
+/** Nothing but this moment while he is on the way. Trips and Settings are behind "More" then. */
+export const isBusy = (view: View) => view === 'pickhome' || view === 'choose' || view === 'plan' || view === 'train';
 
 export function Today({ view }: { view: View }) {
-  const s = useApp((x) => x), trip = tripOf(s);
-  if (view === 'pickhome') return <PickHome />;
-  return (
-    <>
-      <Head s={s} />
-      <QuietLines s={s} view={view} />
-      <Cards where="above" view={view} />
-      {view === 'off' ? <Off s={s} /> : view === 'early' ? <Early s={s} /> : view === 'choose' ? <Choose />
-        : view === 'leave' ? <Leave /> : trip && <Running view={view} trip={trip} />}
-    </>
-  );
-}
-const Running = ({ view, trip }: { view: View; trip: Trip }) => (view === 'train' ? <OnTrain trip={trip} /> : view === 'reached' ? <Reached trip={trip} /> : <Plan trip={trip} />);
-
-function Head({ s }: { s: State }) {
-  const on = isOn(s);
-  return (
-    <header className="head">
-      <button type="button" className="brandbtn" aria-label={`GoLocal. ${longDate(s.date)}. Open your days`} onClick={() => openPage({ name: 'days' })}>
-        <div className="brand">GoLocal</div><div className="brand-sub">{longDate(s.date)}<CalendarIcon /></div>
-      </button>
-      <Switch on={on} label="Today" onChange={setSchedule}
-        aria={on ? `Today’s schedule is on. ${dayIsOn(s) ? 'Tap for leave today' : 'Tap to turn it off'}` : 'Schedule is off. Tap to start today'} />
-    </header>
-  );
+  const trip = tripOf(useApp((x) => x));
+  switch (view) {
+    case 'off': return <DayOff />;
+    case 'early': return <Night />;
+    case 'leave': return <GoingHome />;
+    case 'pickhome': case 'choose': return <Ways />;
+    case 'reached': return trip && <Done trip={trip} />;
+    default: return trip && <TripScreen trip={trip} />;
+  }
 }

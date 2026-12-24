@@ -1,9 +1,11 @@
 /** "Which train has a seat?" and his crowd record. Only what his own trips say. */
+import '../styles/more.css';
 import { bestMorning, crowdGrid, eveningOptions, fmt, forecast, lessons, MIN_TRIPS, morningOptions, stationName, usualPlan, type Forecast, type Option } from '../core/index.ts';
 import { goBack } from '../state/actions.ts';
 import { ctxOf, useApp, type State } from '../state/store.ts';
 import { cx, Title } from './kit.tsx';
 import { CROWD, crowdName } from './parts.tsx';
+import { dirNow, queryOf, StandFacts, trainOf } from './more/Facts.tsx';
 import { mainLeg, placeName, reachOf, seatTag } from './text.ts';
 
 /** The next trains he would take: to office before noon, home after it. */
@@ -39,7 +41,9 @@ export function CrowdPage() {
   const grid = crowdGrid(s.trips), learned = ways.flatMap((o) => lessons(of(o)).map((x) => ({ ...x, t: fmt(mainLeg(o).dep) })));
   return (
     <>
-      <Title title="Which train has a seat?" sub="From your own trips, nobody else’s" onBack={goBack} />
+      <Title title="Seats and crowd" sub="From your own trips, nobody else’s" onBack={goBack} />
+      <div className="pagebody"><StandFacts dir={dirNow(s)} train={trainOf(s)} next={ways[0] && queryOf(ways[0])} /></div>
+      <h2 className="sec">Which train has a seat?</h2>
       {ways.map((o) => <Pred key={o.id} o={o} f={of(o)} />)}
       {!ways.length && <p className="note">No more trains today.</p>}
       <section className="card grid-card">

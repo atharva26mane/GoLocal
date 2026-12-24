@@ -37,6 +37,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.badshah.golocal.logic.Alert
 import com.badshah.golocal.logic.Json
 import com.badshah.golocal.logic.text
 import java.io.ByteArrayInputStream
@@ -260,7 +261,7 @@ class MainActivity : Activity() {
         val todo = intent.getStringExtra(EXTRA_DO)
         val tripId = intent.getStringExtra(EXTRA_TRIP)
         for (extra in listOf(EXTRA_SCREEN, EXTRA_DO, EXTRA_TRIP)) intent.removeExtra(extra)
-        if (screen !in SCREENS) return
+        if (screen !in Alert.SCREENS) return
         val json = linkedMapOf<String, Any?>("screen" to screen)
         if (todo == "missed" && tripId != null) {
             json["do"] = todo
@@ -332,11 +333,11 @@ class MainActivity : Activity() {
 
     private fun paper(dark: Boolean): Int = if (dark) PAPER_DARK else PAPER_LIGHT
 
-    /** The page is blue by day and nearly black at night, so the icons of the system bars are always white. */
+    /** [dark]: what is behind the system bars is dark, so their icons must be white. The page says it for every screen. */
     internal fun paint(dark: Boolean) {
         val control = WindowCompat.getInsetsController(window, window.decorView)
-        control.isAppearanceLightStatusBars = false
-        control.isAppearanceLightNavigationBars = false
+        control.isAppearanceLightStatusBars = !dark
+        control.isAppearanceLightNavigationBars = !dark
         root.setBackgroundColor(paper(dark))
         page?.setBackgroundColor(paper(dark))
     }
@@ -554,9 +555,8 @@ class MainActivity : Activity() {
         private const val OPEN_FILE = 11
         private const val FREE_AFTER_MS = 15 * 60_000L
         private const val NOT_ALLOWED = "{\"error\":\"permission\"}"
-        private val SCREENS = setOf("main", "choose", "line", "settings")
-        private const val PAPER_LIGHT = 0xFF1238E8.toInt()
-        private const val PAPER_DARK = 0xFF070D2B.toInt()
+        private const val PAPER_LIGHT = 0xFFFFFFFF.toInt()
+        private const val PAPER_DARK = 0xFF0A1442.toInt()
         private val EDGES = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
     }
 }

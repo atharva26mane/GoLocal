@@ -1,7 +1,7 @@
 /** His data in one file, and reading it back. A file that is not exactly right is refused: nothing half is ever brought back. */
 import type { Backup, Contact, Days, Settings, TripRecord } from './types.ts';
 import type { BackupInput } from './params.ts';
-import { defaultSettings } from './settings.ts';
+import { defaultSettings, downLeadOf, soundsOf } from './settings.ts';
 import { addDays } from './time.ts';
 import { notesOf } from './notes.ts';
 
@@ -24,7 +24,7 @@ const SETTING: { [K in keyof Settings]: (x: unknown) => boolean } = {
   theme: (x) => one(x, 'light', 'dark', 'phone'), leaveLeadMin: (x) => int(x, 0, 120), lateAlertMin: (x) => one(x, 5, 10), officeBy: (x) => int(x, 0, 1439),
   digToOfficeMin: (x) => int(x, 0, 120), homeWalkMin: (x) => int(x, 0, 120), changeMin: (x) => int(x, 5, 60), seatExtraMaxMin: (x) => int(x, 0, 120),
   alerts: bool, vibrate: bool, officePlace: (x) => str(x), wakeBeforeMin: (x) => int(x, 0, 180), morningUntil: (x) => int(x, 0, 1439), lastCallMin: (x) => int(x, 0, 60),
-  lockStep: bool, location: (x) => one(x, 'off', 'open', 'always'), passUntil: (x) => x === '' || isDate(x), autoUpdate: bool,
+  sounds: (x) => soundsOf(x, true) != null, downLead: (x) => downLeadOf(x, true) != null, lockStep: bool, location: (x) => one(x, 'off', 'open', 'always'), passUntil: (x) => x === '' || isDate(x), autoUpdate: bool,
 };
 /** Settings that did not exist in V1 get their usual value. A value that makes no sense: null. */
 function readSettings(x: unknown): Settings | null {
@@ -33,13 +33,13 @@ function readSettings(x: unknown): Settings | null {
   for (const [k, ok] of Object.entries(SETTING)) {
     if (!Object.hasOwn(x, k)) continue;
     if (!ok(x[k])) return null;
-    out[k] = x[k];
+    out[k] = k === 'sounds' ? soundsOf(x[k], true) : k === 'downLead' ? downLeadOf(x[k], true) : x[k];
   }
   return out as unknown as Settings;
 }
 
 const isTrain = (x: unknown) => isObj(x) && str(x.tripId, 40) && !!x.tripId && minute(x.dep) && str(x.from, 12);
-const isTrip = (x: unknown): x is Json => isObj(x) && str(x.id) && !!x.id && isDate(x.date) && one(x.dir, 'office', 'home') && one(x.kind, 'seat', 'direct', 'nerul', 'via')
+const isTrip = (x: unknown): x is Json => isObj(x) && str(x.id) && !!x.id && isDate(x.date) && one(x.dir, 'office', 'home') && one(x.kind, 'seat', 'direct', 'nerul', 'vashi', 'via')
   && Array.isArray(x.trains) && x.trains.length > 0 && x.trains.length <= 6 && x.trains.every(isTrain) && minute(x.mainDep) && str(x.mainFrom, 12) && minute(x.reachedAt)
   && int(x.delayMin, 0, 1440) && one(x.seat, null, 'seat', 'standing') && one(x.sameTrain, null, 'same', 'changed');
 const isContact = (x: unknown): x is Json => isObj(x) && one(x.id, 'office', 'home', 'friend') && str(x.name, 100) && str(x.phone, 30);

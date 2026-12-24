@@ -7,7 +7,10 @@ import { native, save } from '../bridge.ts';
 import { readSettings } from './saved.ts';
 import { addDays, clockMs, commit, ctxOf, dayIsOn, getState, isOn, stationNow, stillThere, tripOf, type Page, type Session, type SheetName, type State, type Tab, type Update, type UpdateInfo } from './store.ts';
 
-const buzz = () => { if (getState().settings.vibrate) native().vibrate(10); };
+/** While old taps are put in after the fact the phone stays still. */
+let quiet = false;
+export const quietly = (f: () => void) => { quiet = true; try { f(); } finally { quiet = false; } };
+export const buzz = () => { if (!quiet && getState().settings.vibrate) native().vibrate(10); };
 
 /* ---------- moving around ---------- */
 export const goTab = (tab: Tab) => commit({ tab, page: null, sheet: null });
@@ -29,7 +32,7 @@ export const isPickingHome = (s: State) => !!s.session && s.session.dir === 'hom
 /* ---------- small message with Undo ---------- */
 let snackId = 0;
 let snackTimer: ReturnType<typeof setTimeout> | undefined;
-function snack(text: string, before?: State, keys: readonly (keyof State)[] = ['session', 'learn', 'trips']) {
+export function snack(text: string, before?: State, keys: readonly (keyof State)[] = ['session', 'learn', 'trips']) {
   clearTimeout(snackTimer);
   snackTimer = setTimeout(() => commit({ snack: null }), before ? 6000 : 4000);
   return { id: ++snackId, text, ...(before ? { undo: Object.fromEntries(keys.map((k) => [k, before[k]])) as Partial<State> } : {}) };
@@ -52,7 +55,7 @@ export function setSchedule(on: boolean) {
 }
 
 /** A new plan. With a text he can undo it for 6 seconds. */
-const change = (session: Session, text: string | null) => {
+export const change = (session: Session, text: string | null) => {
   const before = getState();
   commit({ session, sheet: null, ...(text ? { snack: snack(text, before) } : { snack: null }) });
 };
@@ -109,7 +112,7 @@ export function leftHome() {
   if (!s.session) return;
   buzz();
   if (!s.test) native().leftHome();
-  change({ ...sayTo(s.session, 'left'), leftHome: true }, 'You left home');
+  change({ ...sayTo(s.session, 'left'), leftHome: true, leftAt: s.session.leftAt ?? s.now }, 'You left home');
 }
 
 /** He takes one of the listed trains. */
@@ -150,12 +153,13 @@ export function answerSeat(seat: SeatAnswer) {
   told({ ...rest, ...(seat === 'seat' && from ? { seatAt: from.from, seatT: from.dep } : {}) });
 }
 /** Saves an answer about the trip. After the trip is over it goes into the saved trip too. */
-function told(session: Session, text?: string) {
+export function told(session: Session, text?: string) {
   const s = getState();
   let trips = s.trips;
   if (session.done && session.option) {
-    const t = tripOf({ ...s, session }), mine = (r: TripRecord) => r.date === session.date && r.dir === session.dir && r.mainDep === session.option!.legs.at(-1)!.dep;
-    if (t) trips = trips.map((r) => { if (!mine(r)) return r; const n = recordFrom(session, t.ev); return { ...n, id: r.id, reachedAt: r.reachedAt, delayMin: r.delayMin }; });
+    const t = tripOf({ ...s, session }), mine = (r: TripRecord, n: TripRecord) => r.date === session.date && r.dir === session.dir && r.mainDep === n.mainDep;
+    const n = t && recordFrom(session, t.ev);
+    if (n) trips = trips.map((r) => { if (!mine(r, n)) return r; return { ...n, id: r.id, reachedAt: r.reachedAt, delayMin: r.delayMin }; });
   }
   commit({ session, trips, sheet: null, ...(text ? { snack: snack(text, s) } : {}) });
 }
@@ -192,8 +196,9 @@ export function boardChanged(station: string) {
   const s = getState(), old = s.learn[station];
   if (!s.session) return;
   buzz();
-  const { became: _b, ...rest } = s.session;
-  commit({ session: { ...rest, sameTrain: null }, snack: snack('Read the board again', s), ...(old?.same ? { learn: { ...s.learn, [station]: { ...old, same: old.same - 1 } } } : {}) });
+  const { became: _b, seatAt: _a, seatT: _t, ...rest } = s.session, z = s.session.option?.legs.at(-1)?.tripId;
+  // He is not in the long train yet, whatever he said while the board still showed it.
+  commit({ session: { ...rest, sameTrain: null, seat: null, said: (rest.said ?? []).filter((x) => x !== `on:${z}`) }, snack: snack('Read the board again', s), ...(old?.same ? { learn: { ...s.learn, [station]: { ...old, same: old.same - 1 } } } : {}) });
 }
 export function answerSameTrain(a: NonNullable<SameTrainAnswer>, station: string, before?: State) {
   const s = getState();

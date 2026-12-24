@@ -1,13 +1,13 @@
 /** The one store of the app. Everything the screens show comes from here, every change goes through commit(). */
 import { useSyncExternalStore } from 'react';
 import {
-  boardDays, choicesFor, daySettings, evaluate, ifMissed, isOnDay, localDate, minutesOf, noSign, phase, recordFrom, rideStops, say as sayTo, stageOf, seedTimetable, startOffice, tick, travelled, watchWeek,
+  withAC, boardDays, choicesFor, daySettings, evaluate, ifMissed, isOnDay, localDate, minutesOf, noSign, phase, recordFrom, rideStops, say as sayTo, stageOf, seedTimetable, startOffice, tick, travelled, watchWeek,
   type Backup, type Contact, type Ctx, type Days, type Evaluation, type Health, type Leg, type LineInfo, type LiveMap, type Option, type Phase, type PlaceCheck, type Reminder, type Session as CoreSession, type Stage, type StationCode, type Settings, type Timetable, type TodayOverride, type TripChange, type TripRecord,
 } from '../core/index.ts';
 import type { Dir, Where } from '../core/index.ts';
 import { load, native, save } from '../bridge.ts';
 import {
-  readAsked, readContacts, readDays, readHealth, readLearn, readNoticeSeen, readPlaces, readRemind, readSession, readSettings, readSync, readTimetable, readToday, readTrips, readUpdate,
+  readAC, readAsked, readContacts, readDays, readHealth, readLearn, readNoticeSeen, readPlaces, readRemind, readSession, readSettings, readSync, readTimetable, readToday, readTrips, readUpdate,
 } from './saved.ts';
 
 /**
@@ -29,7 +29,8 @@ export type Page = ({ name: 'platforms'; station?: string } | { name: 'others'; 
 export type SheetName =
   | { name: 'trip'; id: string } | { name: 'notOnTrain' }
   | { name: 'day'; date: string } | { name: 'contact'; id: Contact['id'] } | { name: 'restore'; backup: Backup }
-  | { name: 'line' | 'tell' | 'pass' | 'update' }
+  | { name: 'more'; tab?: 'map' | 'trains' | 'crowd' | 'help' }
+  | { name: 'line' | 'tell' | 'pass' | 'update' | 'cards' }
   | { name: 'leaveLeadMin' | 'officeBy' | 'digToOfficeMin' | 'homeWalkMin' | 'changeMin' | 'wakeBeforeMin' | 'morningUntil' | 'officePlace' | 'widget' };
 /** Test mode: a pretended clock. Lives only in memory, so nothing real is ever touched. */
 export interface Test { offset: number; late: number; follow: boolean; show?: Show; /** every start of the test is a new run */ run?: number }
@@ -43,7 +44,8 @@ export interface State {
   days: Days; asked: Record<string, true>; health: Health; places: PlaceCheck[]; contacts: Contact[]; remind: Reminder | null; noticeSeen: string[];
   /** state of the lines, only as long as the app is open */
   line: LineInfo | null; lineBusy: boolean; update: Update;
-  tt: Timetable; live: LiveMap; sync: Sync; syncing: boolean; perms: Perms;
+  /** the timetable of the phone, with the trains in `ac` marked as AC trains */
+  tt: Timetable; ac: string[]; live: LiveMap; sync: Sync; syncing: boolean; perms: Perms;
   test: Test | null;
   tab: Tab; page: Page | null; sheet: SheetName | null; snack: Snack | null;
 }
@@ -60,11 +62,12 @@ export function readPerms(): Perms {
 }
 /** Everything that is saved on the phone. */
 const readSaved = () => ({
-  settings: readSettings(), today: readToday(), session: readSession(), trips: readTrips(), learn: readLearn(), tt: readTimetable(), sync: readSync(),
+  ac: readAC(),
+  settings: readSettings(), today: readToday(), session: readSession(), trips: readTrips(), learn: readLearn(), tt: withAC(readTimetable(), readAC()), sync: readSync(),
   days: readDays(), asked: readAsked(), health: readHealth(), places: readPlaces(), contacts: readContacts(), remind: readRemind(), noticeSeen: readNoticeSeen(), update: readUpdate(),
 });
 
-function clockOf(test: Test | null) { const d = new Date(Date.now() + (test?.offset ?? 0)); return { date: localDate(d), now: minutesOf(d) }; }
+export function clockOf(test: Test | null) { const d = new Date(Date.now() + (test?.offset ?? 0)); return { date: localDate(d), now: minutesOf(d) }; }
 
 let state: State = {
   ...clockOf(null), ...readSaved(), live: {}, line: null, lineBusy: false, syncing: false, perms: readPerms(), test: null, tab: 'today', page: null, sheet: null, snack: null,
@@ -168,7 +171,7 @@ function tellWatch(json: string) { native().setWatch(json); lastWatch = json; }
 /** What is on the phone now. A value that could not be saved stays different here and is tried again with the next change. */
 const onPhone = (s: State) => ({
   trips: s.trips, learn: s.learn, session: s.session, settings: s.settings, today: s.today,
-  days: s.days, asked: s.asked, health: s.health, places: s.places, contacts: s.contacts, noticeSeen: s.noticeSeen, remind: s.remind,
+  days: s.days, asked: s.asked, health: s.health, places: s.places, contacts: s.contacts, noticeSeen: s.noticeSeen, remind: s.remind, ac: s.ac,
 });
 let saved = onPhone(state);
 function put<K extends keyof typeof saved>(key: K, value: (typeof saved)[K], write: () => void) {
@@ -176,7 +179,7 @@ function put<K extends keyof typeof saved>(key: K, value: (typeof saved)[K], wri
   try { write(); saved = { ...saved, [key]: value }; } catch (e) { console.error(e); }
 }
 function persist(s: State) {
-  for (const k of ['trips', 'learn', 'session', 'settings', 'days', 'asked', 'health', 'places', 'contacts', 'noticeSeen'] as const) {
+  for (const k of ['trips', 'learn', 'session', 'settings', 'days', 'asked', 'health', 'places', 'contacts', 'noticeSeen', 'ac'] as const) {
     // A finished trip that could not be added to Trips stays open on the phone. Else it would be lost with a restart.
     if (k === 'session' && s.session?.done && saved.trips !== s.trips) continue;
     put(k, s[k], () => save(k, s[k]));
@@ -192,7 +195,7 @@ function persist(s: State) {
 function settleSafely(s: State): State {
   try { return settle(s); } catch (e) { console.error(e); }
   try { return settle({ ...s, session: null }); } catch (e) { console.error(e); }
-  return settle({ ...s, session: null, tt: seedTimetable });
+  return settle({ ...s, session: null, tt: withAC(seedTimetable, s.ac) });
 }
 /** A sheet about something that is over closes. Else it would take one press of the back button, or open again by itself later. */
 function fitSheet(s: State): State {
@@ -251,7 +254,7 @@ export function reloadFromPhone(what: 'today' | 'timetable' | 'all') {
   if (what !== 'today') {
     p.sync = readSync();
     const tt = readTimetable();
-    if (tt.fetchedAt !== state.tt.fetchedAt || tt.trips.length !== state.tt.trips.length) p.tt = tt;
+    if (tt.fetchedAt !== state.tt.fetchedAt || tt.trips.length !== state.tt.trips.length) p.tt = withAC(tt, state.ac);
   }
   if (what !== 'timetable') {
     p.perms = readPerms();

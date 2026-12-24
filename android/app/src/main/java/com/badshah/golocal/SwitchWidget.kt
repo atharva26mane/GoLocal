@@ -7,9 +7,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.SizeF
+import android.view.View
 import android.widget.RemoteViews
+import com.badshah.golocal.logic.AlertState
 import com.badshah.golocal.logic.Reminder
 import com.badshah.golocal.logic.SavedTrip
+import com.badshah.golocal.logic.Step
+import com.badshah.golocal.logic.StepNote
 import com.badshah.golocal.logic.TodayOverride
 import com.badshah.golocal.logic.WatchWeek
 import com.badshah.golocal.logic.Watches
@@ -58,11 +63,13 @@ internal object Today {
     }
 }
 
-/** The home-screen switch. Tapping the switch changes today, tapping anything else opens the app. */
+/**
+ * The home-screen widget. Normally it is the switch for today. During a trip it shows the step, in its colour, and the one
+ * button of that step, which answers without opening the app. Tapping anything else opens the app.
+ */
 class SwitchWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        for (id in ids) manager.updateAppWidget(id, views(context))
-    }
+    /** Reads the plan and the timetable, so not on the main thread. */
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = finishLater(context) { refresh(it) }
 
     /** The first widget needs the midnight alarm, and without a widget there must be none. */
     override fun onEnabled(context: Context) = Phone.inBackground { Alarms.reschedule(context.applicationContext) }
@@ -88,11 +95,22 @@ class SwitchWidget : AppWidgetProvider() {
             return WidgetText.of(today, Watches.override(store), Watches.marks(store), WatchWeek.parse(store.get(Watches.WEEK))?.days?.firstOrNull { it.date == today }?.holiday)
         }
 
+        /** The step of a running trip, or null. */
+        private fun stepOf(context: Context): StepNote? {
+            val now = LocalDateTime.now()
+            val state = AlertState.parse(Phone.store(context).get(Phone.ALERT_STATE), now.toLocalDate())
+            return Phone.engine(context).note(now, System.currentTimeMillis(), state)
+        }
+
         fun refresh(context: Context) {
-            val ids = ids(context)
-            if (ids.isEmpty()) return
+            if (isThere(context)) show(context, stepOf(context))
+        }
+
+        /** [note]: null when no trip is running. */
+        internal fun show(context: Context, note: StepNote?) {
             val manager = AppWidgetManager.getInstance(context) ?: return
-            for (id in ids) manager.updateAppWidget(id, views(context))
+            val views = if (note == null) views(context) else stepViews(context, note)
+            for (id in ids(context)) manager.updateAppWidget(id, views)
         }
 
         /** Asks the launcher to put the widget on the home screen. False when this launcher cannot do that. */
@@ -126,6 +144,51 @@ class SwitchWidget : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(android.R.id.background, Notifier.open(context, "main", OPEN_CODE))
             return views
+        }
+
+        /** One look for a widget of one row and one for a higher one. Android takes the bigger one that fits. */
+        internal fun stepViews(context: Context, note: StepNote): RemoteViews = RemoteViews(
+            mapOf(
+                SizeF(110f, 40f) to stepView(context, note, R.layout.widget_step),
+                SizeF(180f, 155f) to stepView(context, note, R.layout.widget_step_high),
+            ),
+        )
+
+        internal fun stepView(context: Context, note: StepNote, layout: Int): RemoteViews {
+            val views = RemoteViews(context.packageName, layout)
+            val ink = note.step.ink
+            views.setInt(android.R.id.background, "setBackgroundResource", card(note.step))
+            views.setTextViewText(R.id.widget_title, note.step.word)
+            views.setTextColor(R.id.widget_title, ink)
+            views.setTextViewText(R.id.widget_sub, note.brief)
+            views.setTextColor(R.id.widget_sub, ink)
+            views.setOnClickPendingIntent(android.R.id.background, Notifier.open(context, note.screen, OPEN_CODE))
+            val button = note.button
+            views.setViewVisibility(R.id.widget_button, if (button == null) View.GONE else View.VISIBLE)
+            if (button != null) {
+                views.setTextViewText(R.id.widget_button, button.words)
+                // The same two colours, the other way round.
+                views.setInt(R.id.widget_button, "setBackgroundResource", buttonCard(note.step))
+                views.setTextColor(R.id.widget_button, note.step.color)
+                views.setOnClickPendingIntent(R.id.widget_button, Notifier.press(context, button, Notifier.ID_WIDGET, 0))
+            }
+            return views
+        }
+
+        private fun card(step: Step): Int = when (step) {
+            Step.LEAVE -> R.drawable.widget_leave
+            Step.WAIT -> R.drawable.widget_wait
+            Step.SWITCH -> R.drawable.widget_switch
+            Step.STAY -> R.drawable.widget_stay
+            Step.DOWN -> R.drawable.widget_down
+        }
+
+        private fun buttonCard(step: Step): Int = when (step) {
+            Step.LEAVE -> R.drawable.widget_leave_button
+            Step.WAIT -> R.drawable.widget_wait_button
+            Step.SWITCH -> R.drawable.widget_switch_button
+            Step.STAY -> R.drawable.widget_stay_button
+            Step.DOWN -> R.drawable.widget_down_button
         }
 
         private const val OPEN_CODE = 100

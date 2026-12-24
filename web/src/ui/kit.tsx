@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
 
@@ -24,27 +24,6 @@ export function Title({ title, sub, onBack }: { title: string; sub?: string; onB
   );
 }
 
-export function PlatformBadge({ value }: { value: string }) {
-  return <div className="badge"><span>Platform</span><b className={value.length > 2 ? 'small' : undefined}>{value}</b></div>;
-}
-
-/** The station board: what to do now. With a corner (platform, how late) the time stands under the title. */
-export function Hero({ label, time, when, corner, title, sub, children }: { label: string; time?: string; when?: ReactNode; corner?: ReactNode; title: string; sub?: ReactNode; children?: ReactNode }) {
-  return (
-    <section className="hero">
-      <div className="hero-in">
-        <div className="hero-top">
-          <div><div className="hero-label">{label}</div><h1>{title}</h1></div>
-          {corner ?? (time && <div className="hero-time">{time}</div>)}
-        </div>
-        {corner && time && <div className="hero-when num"><span className="hero-time">{time}</span>{when && <span>{when}</span>}</div>}
-        {sub && <div className="hero-sub num">{sub}</div>}
-        {children}
-      </div>
-    </section>
-  );
-}
-
 /** One "7:32  text  Office 8:41" line. A button when it does something. */
 export function Line({ t, text, right, late, onClick, aria, pressed }: { pressed?: boolean; t: string; text: ReactNode; right?: ReactNode; late?: boolean; onClick?: () => void; aria?: string }) {
   const body = <><span className="t">{t}</span><span className="m">{text}</span>{right && <span className={cx('r', late && 'late')}>{right}</span>}</>;
@@ -63,10 +42,8 @@ export function Seg<T extends string | number>({ value, options, label, even, on
   );
 }
 
-/** Bottom sheet: focus goes in, stays in, and comes back. Closed by the scrim, Escape or the phone's back button. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const id = useId();
+/** Focus goes into the box, stays in it, and comes back. Escape closes it. */
+export function useModal(ref: RefObject<HTMLElement | null>, onClose: () => void) {
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
@@ -85,6 +62,13 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('keydown', key); if (before?.isConnected) before.focus(); };
   }, []);
+}
+
+/** Bottom sheet: focus goes in, stays in, and comes back. Closed by the scrim, Escape or the phone's back button. */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useModal(ref, onClose);
   return (
     <>
       <div className="scrim" onClick={onClose} />
@@ -113,7 +97,6 @@ export function Stepper({ text, canLess, canMore, less, more, lessLabel, moreLab
 /* ---------- small drawings, all with the line of the back arrow ---------- */
 const pen = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 export const Chevron = ({ back }: { back?: boolean }) => <svg className="chev" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" {...pen}><path d={back ? 'M12.5 4.5L7 10l5.5 5.5' : 'M7.5 4.5L13 10l-5.5 5.5'} /></svg>;
-export const CalendarIcon = () => <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" {...pen} strokeWidth="1.7"><rect x="2" y="3.2" width="14" height="12.6" rx="2.6" /><path d="M2 7.4h14M5.8 1.6v3M12.2 1.6v3" /></svg>;
 export const Bell = ({ on }: { on: boolean }) => (
   <svg aria-hidden="true" className={cx('bell', on && 'on')} width="22" height="22" viewBox="0 0 22 22" {...pen} strokeWidth="1.8">
     <path d="M11 3a5.2 5.2 0 0 0-5.2 5.2c0 4.6-1.8 5.9-1.8 7.1h14c0-1.2-1.8-2.5-1.8-7.1A5.2 5.2 0 0 0 11 3z" fill={on ? 'currentColor' : 'none'} /><path d="M9 18.4c.5.7 1.2 1 2 1s1.5-.3 2-1" />

@@ -16,6 +16,11 @@ const SLIGHTLY_LATE = 5;
 const MAX_WAIT = 90;
 /** trains with a change on the way are listed for this long, or only the next one */
 const VIA_WITHIN = 45;
+/** a second change must bring him there earlier by this much */
+const EXTRA_CHANGE = 5;
+
+/** stations from which a train brings him to Nerul and Vashi on the way to office */
+export const BEFORE_NERUL: StationCode[] = ['PNVL', 'KLMG', 'MANR', 'KHAG', 'BEPR', 'SWDV'];
 
 interface Part { run: Run; from: StationCode; to: StationCode }
 
@@ -32,11 +37,11 @@ export function finder(a: { tt: Timetable; date: string; settings: Settings; liv
       .sort((x, y) => effDep(x, from) - effDep(y, from) || stopAt(x, from)!.dep - stopAt(y, from)!.dep);
 
   /** earliest train that starts at `mid` after arriving there with `first`, never with less than changeMin in between */
-  const connect = (first: Run, from: StationCode, mid: StationCode, to: StationCode): Run | undefined => {
+  const connect = (first: Run, from: StationCode, mid: StationCode, to: StationCode, second: (r: Run) => boolean = (r) => r.startsAt === mid): Run | undefined => {
     const arr = stopAt(first, mid)!.arr, late = delay(first, from).delay, gap = Math.max(5, a.settings.changeMin);
     return firsts(mid, to, arr + late + gap, (r) => {
       const dep = stopAt(r, mid)!.dep;
-      return r.startsAt === mid && r !== first && dep >= arr + gap && dep <= arr + MAX_WAIT;
+      return second(r) && r !== first && dep >= arr + gap && dep <= arr + MAX_WAIT;
     })[0];
   };
 
@@ -53,11 +58,11 @@ export function finder(a: { tt: Timetable; date: string; settings: Settings; liv
     if (a.live) o.expected = reachPlace + delay(lastPart.run, lastPart.from).delay;
     return o;
   };
-  /** first train + the train that starts at `mid` */
-  const viaStart = (dir: Dir, kind: OptionKind, from: StationCode, mid: StationCode, to: StationCode, at: number, max: number, ok?: (r: Run) => boolean): Option[] => {
+  /** first train + the train that starts at `mid`, or the next one that `okSecond` accepts */
+  const viaStart = (dir: Dir, kind: OptionKind, from: StationCode, mid: StationCode, to: StationCode, at: number, max: number, ok?: (r: Run) => boolean, okSecond?: (r: Run) => boolean): Option[] => {
     const out: Option[] = [];
     for (const r of firsts(from, mid, at, ok)) {
-      const second = connect(r, from, mid, to);
+      const second = connect(r, from, mid, to, okSecond);
       if (second) out.push(option(dir, kind, [{ run: r, from, to: mid }, { run: second, from: mid, to }]));
       if (out.length >= max) break;
     }
@@ -126,6 +131,36 @@ export function finder(a: { tt: Timetable; date: string; settings: Settings; liv
     return best?.o ?? null;
   };
 
+  /**
+   * From any station to any other, the way he is there first. For a missed stop and a train that ends early, so it looks at every
+   * train and station. At most two changes, and one more change must win at least EXTRA_CHANGE minutes.
+   */
+  const fastest = (dir: Dir, from: StationCode, to: StationCode, at: number, gap: number): Option | null => {
+    interface Label { eff: number; sched: number; parts: Part[] }
+    const best = new Map<StationCode, number>([[from, at - gap]]), runs = runsOf(a.tt, a.date).filter((r) => !r.hidden && !skip.has(r.trip.id));
+    let cur = new Map<StationCode, Label>([[from, { eff: at - gap, sched: -Infinity, parts: [] }]]), found: { score: number; parts: Part[] } | null = null;
+    for (let changes = 0; changes < 3; changes++) {
+      const next = new Map<StationCode, Label>();
+      for (const r of runs) {
+        let on: { from: StationCode; late: number; parts: Part[] } | null = null;
+        for (const s of r.stops) {
+          if (on) {
+            const eff = s.arr + on.late;
+            if (eff < (best.get(s.code) ?? Infinity)) { best.set(s.code, eff); next.set(s.code, { eff, sched: s.arr, parts: [...on.parts, { run: r, from: on.from, to: s.code }] }); }
+          }
+          const l: Label | undefined = on ? undefined : cur.get(s.code);
+          if (!l || s.dep < l.sched + gap || s.dep > l.eff + gap + MAX_WAIT) continue;
+          const late = delay(r, s.code).delay;
+          if (s.dep + late >= l.eff + gap && !left(r, s.code)) on = { from: s.code, late, parts: l.parts };
+        }
+      }
+      const end = next.get(to), score = end ? end.eff + changes * EXTRA_CHANGE : Infinity;
+      if (end && (!found || score < found.score)) found = { score, parts: end.parts };
+      cur = next;
+    }
+    return found ? option(dir, found.parts.length > 1 ? 'via' : found.parts[0]!.run.startsAt === from ? 'seat' : 'direct', found.parts) : null;
+  };
+
   /** Direct trains that were due in the last minutes and that nobody has reported: gone, or late and still coming. */
   const unsure = (dir: Dir, from: StationCode, to: StationCode, at: number, minutes: number): Option[] =>
     serving(a.tt, a.date, from, to).filter((r) => {
@@ -133,7 +168,7 @@ export function finder(a: { tt: Timetable; date: string; settings: Settings; liv
       return !r.hidden && !skip.has(r.trip.id) && dep < at && dep >= at - minutes && delay(r, from).source === 'none';
     }).map((run) => option(dir, 'direct', [{ run, from, to }]));
 
-  return { viaStart, single, viaEnd, unsure, rest, effDep };
+  return { viaStart, single, viaEnd, unsure, rest, fastest, effDep };
 }
 
 /** office or home time, with delays when we know them */
@@ -142,26 +177,36 @@ export const firstDep = (o: Option): number => o.legs[0]!.dep;
 const sure = (o: Option) => !o.legs.some((l) => l.mayNotRun);
 const lastId = (o: Option) => o.legs[o.legs.length - 1]!.tripId;
 
-/** by kind: seat, direct, nerul lists for the morning. Worked out only when asked for. */
+/** by kind: seat, direct, nerul, vashi lists for the morning. Worked out only when asked for. */
 function morningByKind(a: MorningArgs, max: number): (() => Option[])[] {
   const f = finder(a, a.now ?? a.at);
   // A train that goes to Digha Gaon itself is never a "change at Nerul" train.
   const notThrough = (r: Run) => !serves(r, a.from, 'DIGH');
   // No 25 minutes on the platform at Nerul when a later train from here reaches the same second train.
   const nerul = (from: StationCode) => dropLongWaits(f.viaStart('office', 'nerul', from, 'NEU', 'DIGH', a.at, max + 6, notThrough), false, 22).slice(0, max);
+  const vashi = (from: StationCode) => tidy(f.viaStart('office', 'vashi', from, 'VSH', 'DIGH', a.at, max + 6, notThrough)).slice(0, max);
   if (a.from === 'KLMG') return [
     () => f.viaStart('office', 'seat', 'KLMG', 'PNVL', 'DIGH', a.at, max),
     () => f.single('office', 'direct', 'KLMG', 'DIGH', a.at, max),
     () => nerul('KLMG'),
+    () => vashi('KLMG'),
   ];
   if (a.from === 'PNVL') return [
     () => f.single('office', 'seat', 'PNVL', 'DIGH', a.at, max, (r) => r.startsAt === 'PNVL'),
     () => f.single('office', 'direct', 'PNVL', 'DIGH', a.at, max, (r) => r.startsAt !== 'PNVL'),
     () => nerul('PNVL'),
+    () => vashi('PNVL'),
   ];
+  // At a station where he changes: the trains that start there, then the others that come through.
+  if (a.from === 'NEU' || a.from === 'VSH') return [
+    () => f.single('office', a.from === 'NEU' ? 'nerul' : 'vashi', a.from, 'DIGH', a.at, max, (r) => r.startsAt === a.from),
+    () => f.single('office', 'direct', a.from, 'DIGH', a.at, max, (r) => r.startsAt !== a.from),
+  ];
+  // Anywhere else, after a missed stop or a train that ended early.
+  const direct = () => f.single('office', 'direct', a.from, 'DIGH', a.at, max);
   return [
-    () => f.single('office', 'nerul', 'NEU', 'DIGH', a.at, max, (r) => r.startsAt === 'NEU'),
-    () => f.single('office', 'direct', 'NEU', 'DIGH', a.at, max, (r) => r.startsAt !== 'NEU'),
+    direct, () => (BEFORE_NERUL.includes(a.from) ? nerul(a.from) : []), () => (BEFORE_NERUL.includes(a.from) ? vashi(a.from) : []),
+    () => { const o = direct().length ? null : f.fastest('office', a.from, 'DIGH', a.at, Math.max(5, a.settings.changeMin)); return o && o.changes ? [o] : []; },
   ];
 }
 
@@ -203,9 +248,15 @@ export function bestMorning(options: Option[], settings: Settings): Option | nul
 }
 
 /** Standing around at the change makes no sense when a later first train catches the same second one, calmly at best. */
-function dropLongWaits(list: Option[], calm = true, max = 20): Option[] {
+export function dropLongWaits(list: Option[], calm = true, max = 20): Option[] {
   const wait = (o: Option) => o.changeMins[0] ?? 0;
   return list.filter((o) => !list.some((x) => lastId(x) === lastId(o) && firstDep(x) > firstDep(o) && ((calm && wait(o) > 15 && wait(x) >= 10) || wait(o) > max)));
+}
+
+/** The same for the changes at Nerul and Vashi: 8 calm minutes are enough when the other choice is to stand there for a quarter of an hour. */
+export function tidy(list: Option[]): Option[] {
+  const wait = (o: Option) => o.changeMins[0] ?? 0;
+  return list.filter((o) => wait(o) <= 15 || !list.some((x) => lastId(x) === lastId(o) && firstDep(x) > firstDep(o) && (wait(x) >= 8 || wait(o) > 20)));
 }
 
 const usuals = new WeakMap<Timetable, Map<string, Option | null>>();
@@ -223,7 +274,7 @@ export function usualPlan(args: { tt: Timetable; date: string; settings: Setting
 }
 function findUsual(a: { tt: Timetable; date: string; settings: Settings }): Option | null {
   const { settings } = a, ready = settings.officeBy - ROUTINE_MIN + settings.homeWalkMin;
-  const [seat, direct, nerul] = morningByKind({ tt: a.tt, date: a.date, settings, from: 'KLMG', at: Math.max(0, ready - 90) }, Infinity);
+  const [seat, direct, nerul, vashi] = morningByKind({ tt: a.tt, date: a.date, settings, from: 'KLMG', at: Math.max(0, ready - 90) }, Infinity);
   const seats = seat!(), onTime = (o: Option) => o.reachPlace <= settings.officeBy;
   const within = (from: number, to: number) => (o: Option) => firstDep(o) >= from && firstDep(o) <= to;
 
@@ -238,7 +289,7 @@ function findUsual(a: { tt: Timetable; date: string; settings: Settings }): Opti
   if (viaPanvel) return viaPanvel;
   for (const kind of [neruls, directs]) { const o = pick(kind.filter(within(0, ready)).reverse(), onTime); if (o) return o; }
 
-  const any = [...seats, ...directs, ...neruls].sort((x, y) => x.reachPlace - y.reachPlace || x.changes - y.changes);
+  const known = [...seats, ...directs, ...neruls], any = (known.length ? known : vashi!()).sort((x, y) => x.reachPlace - y.reachPlace || x.changes - y.changes);
   return any.find((o) => firstDep(o) >= ready) ?? any[any.length - 1] ?? null;
 }
 function lastSeat(list: Option[]): Option | null {

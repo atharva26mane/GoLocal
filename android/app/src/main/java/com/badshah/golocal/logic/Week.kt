@@ -36,6 +36,9 @@ data class WatchLeg(
 /** What to do when the first train is missed: "or take the 7:32". */
 data class NextTrain(val dep: Int, val to: String)
 
+/** Where he gets down at the end, and the words for "Could not". */
+data class Down(val station: String, val bag: Boolean = false, val stuck: String? = null)
+
 /** One day as the web part planned it (WatchDay in types.ts). [date] null: the usual morning. */
 data class WatchDay(
     val date: LocalDate?,
@@ -54,6 +57,12 @@ data class WatchDay(
     val holiday: String? = null,
     /** Where his first train can go when it comes in. Null: nothing to ask there. */
     val board: String? = null,
+    /** Null: no "Get down" on this day. */
+    val down: Down? = null,
+    /** Ask once after the trip how getting down was. */
+    val ask: Boolean = false,
+    /** What he said in the app on this trip. Null: the web part did not tell. */
+    val said: Set<String>? = null,
 ) {
     companion object {
         /** Null when something is wrong with it. A day with a wrong date must never become the usual morning. */
@@ -76,8 +85,18 @@ data class WatchDay(
                 o.list("extra").orEmpty().filterIsInstance<String>().filter { it.isNotBlank() }.take(MAX_EXTRA),
                 o.text("holiday")?.takeIf { it.isNotBlank() },
                 o.text("board")?.takeIf { it.isNotBlank() }?.take(MAX_BOARD),
+                down(o, legs), o.flag("ask") == true, o.list("said")?.filterIsInstance<String>()?.toSet(),
             )
         }
+
+        /** A plan that is older than "Get down" does not know the word. His last station is known all the same. */
+        private fun down(o: JsonMap, legs: List<WatchLeg>): Down? {
+            if (!o.containsKey("down")) return downOf(legs)
+            val d = o.map("down") ?: return null
+            return Down(d.text("station") ?: return null, d.flag("bag") == true, d.text("stuck")?.takeIf { it.isNotBlank() }?.take(MAX_BOARD))
+        }
+
+        internal fun downOf(legs: List<WatchLeg>): Down? = legs.lastOrNull()?.let { Down(it.to) }
 
         const val OFFICE = "office"
         const val HOME = "home"
@@ -101,11 +120,19 @@ data class WatchWeek(
     val location: String = "off",
     val walkOffice: Int = 10,
     val walkHome: Int = 5,
+    /** Null: the plan is older than this choice, see [Voice]. */
+    val sounds: Map<String, Sound>? = null,
+    /** So many minutes before his station "Get down" calls him. */
+    val downOffice: Int = DOWN_LEAD,
+    val downHome: Int = DOWN_LEAD,
 ) {
+    fun voice(kind: Alert.Kind): Voice = Sounds.voice(sounds, vibrate, kind.sound)
+
     companion object {
         const val WAKE_BEFORE = 18
         const val LONGEST_TRIP = 150
         const val MORNING_UNTIL = 570
+        const val DOWN_LEAD = 2
         private const val LEAD = 13
 
         fun parse(json: String?): WatchWeek? {
@@ -115,12 +142,14 @@ data class WatchWeek(
             // One day that cannot be read does not spoil the others.
             val days = o.list("days").orEmpty().mapNotNull { WatchDay.parse(it) }.filter { it.date != null }
             val walk = o.map("walkEndMin")
+            val lead = o.map("downLead")
             return WatchWeek(
                 days, routine.copy(date = null),
                 (o.whole("changeMin") ?: 5).coerceIn(0, 60), (o.whole("lateAlertMin") ?: 5).coerceIn(1, 60),
                 (o.whole("lastCallMin") ?: 5).coerceIn(0, 60), o.flag("alerts") != false, o.flag("vibrate") != false,
                 o.flag("lockStep") != false, o.text("location") ?: "off",
                 (walk?.whole("office") ?: 10).coerceIn(0, 180), (walk?.whole("home") ?: 5).coerceIn(0, 180),
+                Sounds.parse(o["sounds"]), (lead?.whole("office") ?: DOWN_LEAD).coerceIn(1, 15), (lead?.whole("home") ?: DOWN_LEAD).coerceIn(1, 15),
             )
         }
 
@@ -149,6 +178,7 @@ data class WatchWeek(
             return WatchDay(
                 date, true, dir, legs, leaveAt = if (office && first.from == HOME_STATION) first.dep - lead else null,
                 windowFrom = from, windowUntil = if (office) maxOf(MORNING_UNTIL, from) else from + LONGEST_TRIP,
+                down = WatchDay.downOf(legs),
             )
         }
 
@@ -163,7 +193,7 @@ data class WatchWeek(
             val first = legs.first().dep
             return WatchWeek(
                 emptyList(),
-                WatchDay(null, true, WatchDay.OFFICE, legs, leaveAt = first - LEAD, windowFrom = first - WAKE_BEFORE, windowUntil = MORNING_UNTIL),
+                WatchDay(null, true, WatchDay.OFFICE, legs, leaveAt = first - LEAD, windowFrom = first - WAKE_BEFORE, windowUntil = MORNING_UNTIL, down = WatchDay.downOf(legs)),
             )
         }
     }
@@ -218,6 +248,9 @@ object Watches {
         WatchWeek.parse(store.get(WEEK))?.let { if (it.routine.legs.isEmpty()) it.copy(routine = WatchWeek.default(table).routine) else it }
             ?: WatchWeek.fromV1(store.get(OLD_MORNING), store.get(OLD_TRIP))
             ?: WatchWeek.default(table)
+
+    /** The web part has told how each alert should call him. */
+    fun hasSounds(store: KvStore): Boolean = WatchWeek.parse(store.get(WEEK))?.sounds != null
 
     fun marks(store: KvStore): Map<LocalDate, DayMark> = DayMark.parseAll(store.get(DAYS))
 

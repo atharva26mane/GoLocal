@@ -47,7 +47,6 @@ export function liveText(leg: Leg, e: EvalLeg, live: LiveTrain | undefined, tt: 
   const where = live && whereIs(live);
   return where ? `Now ${where}${withLate ? `, ${lateText(e.delay)}` : ''}` : cap(lateText(e.delay));
 }
-export const leftText = (dep: number, now: number) => (dep <= now ? 'Leaving now' : `${mins(dep - now)} left`);
 
 /** The train he sits in for long, the last one of the plan. */
 export const mainLeg = (o: Option): Leg => o.legs[o.legs.length - 1]!;
@@ -55,9 +54,6 @@ export const towards = (l: Leg, dir: Option['dir']) => stationName(l.terminus ??
 export const placeName = (o: Option) => (o.dir === 'office' ? 'Office' : 'Home');
 export const reachOf = (o: Option) => o.expected ?? o.reachPlace;
 export const lateBy = (o: Option, s: Settings) => (o.dir === 'office' ? Math.max(0, reachOf(o) - s.officeBy) : 0);
-
-/** Where the first train of a plan goes: the name on the indicator when it ends before his station. */
-export const firstTowards = (o: Option) => (o.kind === 'via' || o.legs.length < 2 ? towards(o.legs[0]!, o.dir) : stationName(o.legs[0]!.to));
 
 /** One line for "If you miss it" and "Next choice". `full` names the second train. */
 export function wayText(o: Option, full: boolean, plan?: Option | null): string {
@@ -88,8 +84,8 @@ export function cardText(o: Option, ev: Evaluation): CardText {
   if (b) {
     const mid = stationName(b.from), gap = ev.legs[1]!.dep - ev.legs[0]!.arr;
     const via = o.kind === 'via';
-    title = via ? `Change at ${mid}` : o.kind === 'nerul' ? 'Via Nerul' : 'Seat chance';
-    tag = via ? `1 change, ${b.startsHere ? `second train starts at ${mid}` : 'may have to stand'}` : o.kind === 'nerul' ? '1 change, second train starts at Nerul' : `Go back to ${mid}, train starts there`;
+    title = via ? `Change at ${mid}` : o.kind === 'nerul' || o.kind === 'vashi' ? `Via ${mid}` : 'Seat chance';
+    tag = via ? `1 change, ${b.startsHere ? `second train starts at ${mid}` : 'may have to stand'}` : o.kind === 'nerul' || o.kind === 'vashi' ? `1 change, second train starts at ${mid}` : `Go back to ${mid}, train starts there`;
     legs.push(
       { t: fmt(ev.legs[0]!.dep), text: (via ? `${towards(a, o.dir)} train` : home ? `${stationName(a.from)} to ${mid}` : stationName(a.from)) + pf(a) + late(0) },
       { t: fmt(ev.legs[0]!.arr), text: `Reach ${mid}, ${gap} min to change` },
@@ -105,15 +101,6 @@ export function cardText(o: Option, ev: Evaluation): CardText {
   legs.push({ t: fmt(ev.reachStation), text: home ? stationName(mainLeg(o).to) : `Get down at ${stationName(mainLeg(o).to)}` });
   return { title, tag, legs };
 }
-/** "On the 6:34, avoid the 3 coaches at the Thane end." + "They are ladies coaches." */
-export function tipText(o: Option): { bold: string; rest: string } | null {
-  const l = o.legs.find((x) => x.tip);
-  if (!l?.tip) return null;
-  const i = l.tip.indexOf('. ');
-  const first = i < 0 ? l.tip : l.tip.slice(0, i + 1);
-  return { bold: `On the ${fmt(l.dep)}, ${first.charAt(0).toLowerCase()}${first.slice(1)}`, rest: i < 0 ? '' : l.tip.slice(i + 2) };
-}
-
 /** "Today is", "Tomorrow is", "Friday is" */
 export const whenDay = (date: string, today: string) => {
   const p = parts(date), t = parts(today), n = Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(t.y, t.m - 1, t.d)) / 86400000);
@@ -130,12 +117,3 @@ export function seatRecord(trips: TripRecord[], o: Option): string | null {
 export const sizeText = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`;
 
 export const seatTag = (f: Forecast) => (!f.seat.n ? 'Seat not known' : f.seat.yes * 10 >= f.seat.n * 6 ? 'Seat likely' : f.seat.yes * 10 >= f.seat.n * 4 ? 'Sometimes a seat' : 'Mostly standing');
-const LEVEL = ['empty', 'half full', 'full', 'packed'];
-/** "Seat on 4 of 5 trips, usually at Turbhe. Packed near Nerul. Easy to get down, 4 of 5." */
-export function forecastText(f: Forecast): string {
-  const outs = f.out.easy + f.out.push + f.out.stuck, out: string[] = [];
-  if (f.seat.n) out.push(`Seat on ${f.seat.yes} of ${f.seat.n} trips${f.seatAt ? `, usually at ${stationName(f.seatAt)}` : ''}.`);
-  if (f.peak) out.push(`${cap(LEVEL[f.peak.level - 1]!)} near ${stationName(f.peak.at)}.`);
-  if (outs) out.push(f.out.easy * 2 >= outs ? `Easy to get down, ${f.out.easy} of ${outs}.` : `You had to push out, ${outs - f.out.easy} of ${outs}. Go to the door early.`);
-  return out.join(' ');
-}

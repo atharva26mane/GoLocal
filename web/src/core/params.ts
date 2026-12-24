@@ -7,8 +7,8 @@ export interface Ctx { tt: Timetable; date: string; now: number; settings: Setti
 
 export interface MorningArgs {
   tt: Timetable; date: string;
-  /** NEU is accepted too: he is at Nerul and missed the train that starts there */
-  from: 'KLMG' | 'PNVL' | 'NEU';
+  /** where he is: Khandeshwar, a station where he changes, or any other one after a missed stop */
+  from: StationCode;
   /** first minute he can stand on the platform of `from` */
   at: number;
   settings: Settings; live?: LiveMap;

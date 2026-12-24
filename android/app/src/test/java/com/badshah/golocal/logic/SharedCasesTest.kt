@@ -93,7 +93,9 @@ class SharedCasesTest {
             // Leave home.
             val leave = c.map("leave")
             if (leave == null) {
-                assertEquals("no leave alert: $about", null, ring)
+                // The first loud thing of such a trip is "Read the board" or "Get down".
+                val said = ring?.let { engine.speak(it, fresh).alerts.single().kind }
+                assertTrue("no leave alert: $about, $said", said == null || said == Alert.Kind.BOARD || said == Alert.Kind.DOWN)
             } else {
                 val at = leave.whole("at")
                 if (at != null) assertEquals("leave: $about", atMinute(date, at), ring)

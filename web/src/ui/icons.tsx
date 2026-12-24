@@ -10,6 +10,17 @@ const D = {
   map: 'M9 4L3 6.500v13.500l6-2.500 6 2.500 6-2.500V4l-6 2.500zM9 4v13.500M15 6.500V20',
   left: 'M20 12H4M10 6l-6 6 6 6',
   right: 'M4 12h16M14 6l6 6-6 6',
+  snow: 'M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500L12 7l2.500-2.500M9.500 19.500L12 17l2.500 2.500',
+  turn: 'M4 9h12a4 4 0 0 1 0 8H8M8 5L4 9l4 4',
+  ends: 'M3 12h11M14 6v12M18 8v8',
+  stop: 'M8.300 3h7.400L21 8.300v7.400L15.700 21H8.300L3 15.700V8.300zM8 12h8',
+  miss: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M9 9l6 6M15 9l-6 6',
+  tell: 'M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5',
+  line: 'M4 18h16M6 18V11M12 18V6M18 18v-4',
+  off: 'M12 3v8M7 6.500a7.500 7.500 0 1 0 10 0',
+  days: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 1 0 0-5M9 14.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 1 0 0-5',
 } as const;
 export type IconName = keyof typeof D;
 export const Icon = ({ name, size = 20 }: { name: IconName; size?: number }) => (
