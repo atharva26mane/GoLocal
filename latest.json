@@ -1,0 +1,14 @@
+{
+  "versionCode": 14,
+  "versionName": "2.1.14",
+  "apk": "https://raw.githubusercontent.com/atharva26mane/GoLocal/release/GoLocal.apk",
+  "sha256": "bb80424ff67e3b314d2899894bfc39e433469f1b1b57ca57e1ed4db9a044daf3",
+  "size": 9638243,
+  "notes": [
+    "Go quicker: in the train, open a list of trains to change to. It shows where to get down, which platform and when you are home",
+    "No net? The last late time stays until you are there",
+    "It asks if your bag is on the rack and rings 5 min before you get down, also when you sit",
+    "It also rings before a station where you change",
+    "Back arrow on every trip screen, a main screen while you travel, and Stop trip"
+  ]
+}
